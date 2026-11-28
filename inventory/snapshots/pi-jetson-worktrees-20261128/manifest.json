@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "comment": "SPDX-License-Identifier: MIT; Copyright (C) 2026 EPAM Systems, Inc.",
+  "checkpoints": [
+    {
+      "id": "vision-pilot-services-ffac828a",
+      "worktreePath": "/Volumes/SDV-Dev/sdv/worktrees/vision-pilot-services",
+      "baseCommit": "a10c6f354866e5d3e839ee59a18344bb7cad96df",
+      "branch": "codex/vision-pilot-single-node",
+      "excluded": [],
+      "files": [
+        {
+          "path": "apps/perception/vision_perception/outputs.py",
+          "status": " M",
+          "mode": "100644",
+          "bytes": 2937,
+          "sha256": "ac42e489789973b2a8956b4cdf260c0f84ef5318ac36b715b29dd3dcf34760a7",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/apps/perception/vision_perception/outputs.py.source"
+        },
+        {
+          "path": "apps/perception/vision_perception/preprocessing.py",
+          "status": " M",
+          "mode": "100644",
+          "bytes": 1812,
+          "sha256": "42d16a15a0d1458a49f642f0949fe8496f6069e8fbb62fcf8f61eb029131c1a9",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/apps/perception/vision_perception/preprocessing.py.source"
+        },
+        {
+          "path": "tests/test_perception.py",
+          "status": " M",
+          "mode": "100644",
+          "bytes": 5020,
+          "sha256": "c180d9f88fa4574e588621d89da4c46504da2320bdfa5f1cd3ec0fa37e1cd6fe",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/tests/test_perception.py.source"
+        },
+        {
+          "path": "tests/test_preprocessing.py",
+          "status": " M",
+          "mode": "100644",
+          "bytes": 3633,
+          "sha256": "a60bed16e4083a9719e14c508dadeef61e31c20c225f32082d28484675bc83ef",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/tests/test_preprocessing.py.source"
+        },
+        {
+          "path": "apps/perception/vision_perception/pipeline.py",
+          "status": "??",
+          "mode": "100644",
+          "bytes": 3757,
+          "sha256": "18fec397b307f91488c69511b61c4c98a0072a58c087056bf2fefa5a34c6633e",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/apps/perception/vision_perception/pipeline.py.source"
+        },
+        {
+          "path": "tests/test_pipeline.py",
+          "status": "??",
+          "mode": "100644",
+          "bytes": 3764,
+          "sha256": "9a6ac284d5ebb69f8ce0d1ce6a72897c9a5a9c74f29c03c7a8af45b111a53c7e",
+          "archivePath": "inventory/snapshots/pi-jetson-worktrees-20261128/vision-pilot-services-ffac828a/files/tests/test_pipeline.py.source"
+        }
+      ],
+      "restoredTree": "f368feb8bc1f4eec474653ab6c10d3721ed399e9"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
 import unittest
+import numpy as np
 from vision_common.protocol import Invalid
 from vision_common.jpeg import dimensions
 from vision_perception import outputs as o
@@ -43,6 +44,38 @@ class PerceptionTests(unittest.TestCase):
         d=result['detections'][0];self.assertEqual(d['box'],[90.,45.,110.,55.]);self.assertEqual(d['classId'],1)
         self.assertEqual(len(d['probabilities']),4)
         with self.assertRaises(Invalid):o.autospeed([[0.]*3 for _ in range(8)])
+
+    def test_autospeed_tensor_preserves_threshold_order_and_nms(self):
+        rows = np.zeros((8, 10752), dtype=np.float32)
+        rows[4:] = -1000
+        rows[:4, :140] = np.array([0, 15, 10, 10], dtype=np.float32)[:, None]
+        rows[0, :140] = np.arange(140) * 20
+        boundary = np.float32(math.log(1.5))
+        rows[4, :3] = (np.nextafter(boundary, np.float32(-np.inf)),
+                       boundary, np.nextafter(boundary, np.float32(np.inf)))
+        self.assertEqual(o.autospeed_tensor(rows, np), o.autospeed(rows.tolist()))
+        self.assertGreater(len(o.autospeed_tensor(rows, np)['detections']), 0)
+        rows[4, 3:140] = 2
+        rows[5, 3] = 2
+        rows[0, 4] = rows[0, 3]
+        rows[5, 4] = 3
+        result = o.autospeed_tensor(rows, np)
+        self.assertEqual(result, o.autospeed(rows.tolist()))
+        self.assertEqual(len(result['detections']), 128)
+        self.assertEqual(result['detections'][0]['classId'], 1)
+
+    def test_autospeed_tensor_validates_input_and_selected_boxes(self):
+        rows = np.zeros((8, 10752), dtype=np.float32)
+        self.assertEqual(o.autospeed_tensor(rows, np)['detections'], [])
+        with self.assertRaisesRegex(Invalid, 'AUTOSPEED_SHAPE_INVALID'):
+            o.autospeed_tensor(rows[:, :-1], np)
+        rows[0, -1] = np.nan
+        with self.assertRaisesRegex(Invalid, 'NUMBER_INVALID'):
+            o.autospeed_tensor(rows, np)
+        rows[0, -1] = 0
+        rows[4, -1] = 2
+        with self.assertRaisesRegex(Invalid, 'AUTOSPEED_BOX_INVALID'):
+            o.autospeed_tensor(rows, np)
 
     def test_calibration_is_bound_nonsingular_and_not_foreign_geometry(self):
         import fixtures as f

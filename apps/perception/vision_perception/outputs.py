@@ -37,13 +37,37 @@ def nms(candidates):
     return keep
 
 
+_AUTOSPEED_SCORE_MIN = .6
+
+
+def _autospeed_detections(anchors):
+    candidates = []
+    for anchor in anchors:
+        cx, cy, width, height = map(number, anchor[:4])
+        scores = [sigmoid(logit) for logit in anchor[4:]]
+        best = max(scores)
+        if best < _AUTOSPEED_SCORE_MIN:
+            continue
+        require(width > 0 and height > 0, 'AUTOSPEED_BOX_INVALID')
+        candidates.append(dict(
+            box=[cx-width/2, cy-height/2, cx+width/2, cy+height/2],
+            score=best, classId=scores.index(best), probabilities=scores))
+    return dict(valid=True, detections=nms(candidates))
+
+
 def autospeed(channels):
+    """Decode the existing eight lists of model channels."""
     require(type(channels) is list and len(channels)==8 and all(type(row) is list and len(row)==10752 for row in channels),'AUTOSPEED_SHAPE_INVALID')
-    candidates=[]
-    for index in range(10752):
-        cx,cy,w,h=[number(channels[c][index]) for c in range(4)]
-        scores=[sigmoid(channels[c][index]) for c in range(4,8)];best=max(scores)
-        if best<.6:continue
-        require(w>0 and h>0,'AUTOSPEED_BOX_INVALID')
-        candidates.append(dict(box=[cx-w/2,cy-h/2,cx+w/2,cy+h/2],score=best,classId=scores.index(best),probabilities=scores))
-    return dict(valid=True,detections=nms(candidates))
+    return _autospeed_detections(zip(*channels))
+
+
+def autospeed_tensor(channels, np):
+    """Decode the FP32 tensor by scanning confidence in NumPy."""
+    require(isinstance(channels, np.ndarray) and channels.shape == (8, 10752)
+            and channels.dtype == np.float32, 'AUTOSPEED_SHAPE_INVALID')
+    require(bool(np.isfinite(channels).all()), 'NUMBER_INVALID')
+    logit = math.log(_AUTOSPEED_SCORE_MIN / (1 - _AUTOSPEED_SCORE_MIN))
+    # Keep the FP32 boundary candidate for the same scalar threshold check.
+    lowest_logit = np.nextafter(np.float32(logit), np.float32(-np.inf))
+    selected = channels[4:].max(axis=0) >= lowest_logit
+    return _autospeed_detections(channels[:, selected].T.tolist())

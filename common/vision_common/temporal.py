@@ -4,6 +4,9 @@
 from .protocol import perception,Invalid
 
 
+TEMPORAL_RESET_GAP_NS = 1_000_000_000
+
+
 class Temporal:
     def __init__(self):self.reset()
 
@@ -18,7 +21,7 @@ class Temporal:
                 self.needs_warm=True;raise Invalid('TEMPORAL_REGRESSION')
             elapsed=stamp-self.last_time
             if self.needs_warm:reason='RECOVERY_AFTER_REGRESSION'
-            elif elapsed>1000000000:reason='CAPTURE_GAP'
+            elif elapsed>TEMPORAL_RESET_GAP_NS:reason='CAPTURE_GAP'
             else:reason='CURRENT';delta=elapsed
         elif self.key is not None:reason='EPOCH_CHANGED'
         self.key=key;self.last_time=stamp;self.last_frame=f['frame'];self.last_sequence=p['sequence'];self.needs_warm=False

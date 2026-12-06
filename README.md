@@ -28,6 +28,12 @@ Model/preprocessing tests use injected sessions and synthetic unit fixtures.
 Real models and native identity/quota/IPC checks run only on the dedicated M4.
 Weights and reusable ARM64 libraries are external digest-bound build inputs.
 
+For Vision recovery (`REQ-VIS-004`), a continuous Assessment stream uses the
+measured simulation-time delta at exactly one second. A gap above one second
+resets temporal estimates and returns a warming result with no delta.
+`tests/test_protocol.py` checks both sides of the boundary against synthetic
+frame pairs and checks the reset limit against the pinned contract.
+
 ## Ownership and dependencies
 
 `common/` contains strict shared DTOs; `apps/perception/` owns inference;

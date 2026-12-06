@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import unittest
 from vision_common import protocol as p
-from vision_common.temporal import Temporal
+from vision_common.temporal import TEMPORAL_RESET_GAP_NS, Temporal
 import fixtures as f
 
 
@@ -70,6 +70,7 @@ class ProtocolTests(unittest.TestCase):
         for make in (f.perception,f.context,f.assessment):
             value=make();self.assertEqual(set(value),set(profile['dtos'][value['kind']]['fields']))
         self.assertEqual(profile['upstream']['precision'],'FP32')
+        self.assertEqual(profile['bounds']['temporalResetGapNs'], TEMPORAL_RESET_GAP_NS)
 
 
 class TemporalTests(unittest.TestCase):
@@ -85,6 +86,21 @@ class TemporalTests(unittest.TestCase):
             elif change=='gap':value=f.perception(2,15)
             else:value['binding'][change]='other-calibration' if change=='calibrationId' else f.uid(99)
             with self.subTest(change=change):self.assertTrue(gate.admit(value)['warming'])
+
+    def test_capture_gap_resets_only_above_one_second(self):
+        cases = (
+            (0, dict(warming=False, reason='CURRENT', deltaSimulationNs=1_000_000_000)),
+            (1, dict(warming=True, reason='CAPTURE_GAP', deltaSimulationNs=None)),
+        )
+        for extra_ns, expected in cases:
+            with self.subTest(extra_ns=extra_ns):
+                gate = Temporal()
+                gate.admit(f.perception())
+                next_result = f.perception(2, 12)
+                for frame in next_result['frames']:
+                    frame['simulationTimeNs'] += extra_ns
+                    frame['sensorSimulationTimeNs'] += extra_ns
+                self.assertEqual(gate.admit(next_result), expected)
 
     def test_regression_does_not_erase_high_water_mark(self):
         gate=Temporal();gate.admit(f.perception(5,10))

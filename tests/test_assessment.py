@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 maninblack
 # SPDX-License-Identifier: Apache-2.0
 from pathlib import Path
+from hashlib import sha256
 import unittest
 from unittest.mock import Mock
 from vision_assessment.core import Assessment
@@ -66,6 +67,93 @@ class AssessmentTests(unittest.TestCase):
             text=header.read_text();self.assertNotIn('#include <engine/',text);self.assertNotIn('#include <onnxruntime_',text)
         planner=(root/'third_party/vision_pilot/VisionPilot/modules/safety_guardian/planning/src/planning.cpp').read_text()
         self.assertIn('ego_v * elapsed_seconds',planner);self.assertIn('v_plan + a_plan * dt',planner)
+
+
+class AssessmentRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.algorithm = Mock()
+        self.algorithm.update.return_value = estimate()
+        self.core = Assessment(self.algorithm, epoch=f.uid(5), clock=lambda: 1.0)
+
+    def assert_warming(self, raw, context, reason):
+        resets = self.algorithm.reset.call_count
+        updates = self.algorithm.update.call_count
+        result = self.core.process(raw, context)
+        self.assertEqual((result['state'], result['reason']), ('WARMING', reason))
+        self.assertTrue(all(not result[name]['valid'] for name in ('path', 'lead', 'plan')))
+        self.assertEqual(self.algorithm.reset.call_count, resets + 1)
+        self.assertEqual(self.algorithm.update.call_count, updates)
+
+    def assert_available(self, raw, context):
+        resets = self.algorithm.reset.call_count
+        result = self.core.process(raw, context)
+        self.assertEqual(result['state'], 'AVAILABLE')
+        self.assertEqual(result['frames'][-1], context['frame'])
+        self.assertEqual(result['binding'], context['binding'])
+        self.assertTrue(all(result[name]['valid'] for name in ('path', 'lead', 'plan')))
+        self.assertEqual(self.algorithm.reset.call_count, resets)
+
+    def test_startup_warms_then_resumes_on_a_fresh_match(self):
+        self.assert_warming(f.perception(), f.context(), 'FIRST_INPUT')
+        self.assert_available(f.perception(2, 3), f.context(3))
+
+    def test_source_restart_warms_then_resumes_on_the_new_source(self):
+        self.core.process(f.perception(), f.context())
+        for sequence, number in ((2, 3), (3, 4)):
+            raw, context = f.perception(sequence, number), f.context(number)
+            raw['binding']['sourceEpoch'] = context['binding']['sourceEpoch'] = f.uid(90)
+            if sequence == 2:
+                self.assert_warming(raw, context, 'EPOCH_CHANGED')
+            else:
+                self.assert_available(raw, context)
+
+    def test_producer_restart_warms_then_resumes_with_the_new_sequence(self):
+        self.core.process(f.perception(), f.context())
+        first, second = f.perception(1, 3), f.perception(2, 4)
+        first['producer']['epoch'] = second['producer']['epoch'] = f.uid(90)
+        self.assert_warming(first, f.context(3), 'EPOCH_CHANGED')
+        self.assert_available(second, f.context(4))
+
+    def test_calibration_change_warms_then_resumes_with_matching_calibration(self):
+        self.core.process(f.perception(), f.context())
+        # A distinct content digest for a supported calibration document.
+        document = f.profile()['document'] + '\n'
+        profile = {'id': sha256(document.encode()).hexdigest(), 'document': document}
+        first, second = f.perception(2, 3), f.perception(3, 4)
+        first_context, second_context = f.context(3), f.context(4)
+        for raw, context in ((first, first_context), (second, second_context)):
+            raw['binding']['calibrationId'] = context['binding']['calibrationId'] = profile['id']
+            context['calibration']['profile'] = profile
+        self.assert_warming(first, first_context, 'EPOCH_CHANGED')
+        self.assert_available(second, second_context)
+
+    def test_context_loss_suppresses_estimates_and_recovers_after_warmup(self):
+        self.core.process(f.perception(), f.context())
+        self.assert_available(f.perception(2, 3), f.context(3))
+        resets = self.algorithm.reset.call_count
+        updates = self.algorithm.update.call_count
+        result = self.core.process(f.perception(3, 4), None)
+        self.assertEqual((result['state'], result['reason']), ('UNAVAILABLE', 'CONTEXT_UNAVAILABLE'))
+        self.assertTrue(all(not result[name]['valid'] for name in ('path', 'lead', 'plan')))
+        self.assertEqual(self.algorithm.reset.call_count, resets + 1)
+        self.assertEqual(self.algorithm.update.call_count, updates)
+        self.assert_warming(f.perception(4, 5), f.context(5), 'INPUT_RECOVERED')
+        self.assert_available(f.perception(5, 6), f.context(6))
+
+    def test_gap_of_exactly_one_second_preserves_the_current_assessment(self):
+        self.core.process(f.perception(), f.context())
+        self.assert_available(f.perception(2, 12), f.context(12))
+        self.assertEqual(self.algorithm.update.call_args.args[-1], 1.0)
+
+    def test_gap_of_one_second_plus_one_nanosecond_resets_then_recovers(self):
+        self.core.process(f.perception(), f.context())
+        raw, context = f.perception(2, 12), f.context(12)
+        for frame in [*raw['frames'], context['frame']]:
+            frame['simulationTimeNs'] += 1
+            frame['sensorSimulationTimeNs'] += 1
+        context['dynamics']['simulationTimeNs'] += 1
+        self.assert_warming(raw, context, 'CAPTURE_GAP')
+        self.assert_available(f.perception(3, 13), f.context(13))
 
 
 if __name__=='__main__':unittest.main()

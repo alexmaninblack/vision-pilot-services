@@ -28,6 +28,22 @@ Model/preprocessing tests use injected sessions and synthetic unit fixtures.
 Real models and native identity/quota/IPC checks run only on the dedicated M4.
 Weights and reusable ARM64 libraries are external digest-bound build inputs.
 
+## Assessment recovery specification
+
+[VP-UC-03 → VP-RQ-07 → VP-TC-07](specification/assessment-recovery.json)
+records the draft behavior, design references and verification criteria for
+Assessment recovery. From a clean checkout, reproduce the offline result with
+Python 3.12 and no third-party packages:
+
+```sh
+receipt_dir=$(mktemp -d)
+python3.12 -B tools/verify_assessment_recovery.py --receipt "$receipt_dir/VP-TC-07.json"
+```
+
+The [Paperclip Specification tab](tools/paperclip-specification/README.md)
+displays the specification and a matching run receipt for the Vision Pilot
+decision owner.
+
 ## Ownership and dependencies
 
 `common/` contains strict shared DTOs; `apps/perception/` owns inference;

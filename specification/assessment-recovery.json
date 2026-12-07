@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "baseline": "1.0",
+  "reviewStatus": "Draft",
+  "component": "Assessment",
+  "useCase": {
+    "id": "VP-UC-03",
+    "title": "Recover a valid assessment after an input disruption",
+    "description": "A downstream Vision consumer can tell when Assessment is warming up or unavailable and when a current estimate is ready again."
+  },
+  "requirement": {
+    "id": "VP-RQ-07",
+    "title": "Reset tracking and recover on fresh input",
+    "description": "Assessment shall reset tracking at startup and after a source, producer or calibration change, a temporal discontinuity, or the loss of required context. The first accepted result in the new or recovered sequence shall be WARMING with invalid path, lead and plan estimates. Subsequent valid, matched inputs shall allow AVAILABLE. The current profile treats a capture gap greater than one second as a discontinuity."
+  },
+  "design": {
+    "description": "The temporal gate detects a stream identity change or a gap greater than one second. Assessment resets its algorithm and suppresses estimates during warm-up. A capture without required context reports UNAVAILABLE. The first fresh match after context returns warms tracking before the next valid match can produce estimates.",
+    "sourceRevision": "9bc39eaff04494c6a134a216b2a96f10bd4b23a2",
+    "source": [
+      { "label": "Temporal gate and gap threshold", "path": "common/vision_common/temporal.py", "line": 12 },
+      { "label": "Assessment reset and recovery", "path": "apps/assessment/vision_assessment/core.py", "line": 22 }
+    ]
+  },
+  "verification": {
+    "id": "VP-TC-07",
+    "title": "Warm-up, interruption and recovery",
+    "scope": "Offline component check with synthetic captures and a stubbed fusion algorithm",
+    "testSource": "tests/test_assessment.py",
+    "testClass": "test_assessment.AssessmentRecoveryTests",
+    "checks": [
+      { "test": "test_startup_warms_then_resumes_on_a_fresh_match", "label": "Startup warms tracking before the next matched capture" },
+      { "test": "test_source_restart_warms_then_resumes_on_the_new_source", "label": "A source restart warms tracking before using the new stream" },
+      { "test": "test_producer_restart_warms_then_resumes_with_the_new_sequence", "label": "A producer restart warms tracking before using its new sequence" },
+      { "test": "test_calibration_change_warms_then_resumes_with_matching_calibration", "label": "A changed calibration warms tracking and requires a fresh match" },
+      { "test": "test_context_loss_suppresses_estimates_and_recovers_after_warmup", "label": "Context loss suppresses estimates and recovery goes through warm-up" },
+      { "test": "test_gap_of_exactly_one_second_preserves_the_current_assessment", "label": "A gap of exactly one second keeps the current assessment" },
+      { "test": "test_gap_of_one_second_plus_one_nanosecond_resets_then_recovers", "label": "A gap of one second plus one nanosecond resets tracking" }
+    ]
+  }
+}

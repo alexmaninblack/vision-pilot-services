@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 maninblack
+// SPDX-License-Identifier: Apache-2.0
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const plugin = fileURLToPath(new URL(".", import.meta.url));
+const [receiptPath, outputPath, companyId, projectId] = process.argv.slice(2);
+if (!receiptPath || !outputPath || !companyId || !projectId) {
+  throw new Error("Usage: node build.mjs RECEIPT OUTPUT COMPANY_ID PROJECT_ID");
+}
+
+const root = resolve(plugin, "../..");
+const git = (...args) => execFileSync("git", ["-c", `safe.directory=${root}`, "-C", root, ...args], { encoding: "utf8" }).trim();
+const specBytes = await readFile(join(root, "specification/assessment-recovery.json"));
+const spec = JSON.parse(specBytes);
+const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+const testBytes = await readFile(join(root, spec.verification.testSource));
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+if (git("status", "--porcelain", "--untracked-files=all") ||
+    receipt.revision !== git("rev-parse", "HEAD") ||
+    receipt.verificationId !== spec.verification.id ||
+    receipt.specificationSha256 !== digest(specBytes) ||
+    receipt.testsSha256 !== digest(testBytes) ||
+    receipt.testsRun !== spec.verification.checks.length ||
+    !receipt.startedFromCleanCheckout || !receipt.passed) {
+  throw new Error("The passing receipt must match the clean checkout and its complete check list.");
+}
+const testSource = testBytes.toString("utf8").split("class AssessmentRecoveryTests", 2)[1]?.split("\n\nif __name__", 1)[0];
+if (!testSource) throw new Error("Assessment recovery test source is missing.");
+
+// Build with the SDK and bundler inside the pinned Paperclip image.
+const { build } = await import("/app/node_modules/esbuild/lib/main.js");
+const dist = resolve(outputPath, "dist");
+await mkdir(join(dist, "ui"), { recursive: true });
+await copyFile(join(plugin, "package.json"), join(outputPath, "package.json"));
+await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
+await writeFile(join(dist, "snapshot.json"), JSON.stringify({
+  binding: { companyId, projectId },
+  document: { spec, receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
+}, null, 2));
+
+await build({
+  entryPoints: [join(plugin, "worker.js")],
+  outfile: join(dist, "worker.js"),
+  alias: { "@paperclipai/plugin-sdk": "/app/packages/plugins/sdk/dist/index.js" },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node24",
+});
+await build({
+  entryPoints: [join(plugin, "view.jsx")],
+  outfile: join(dist, "ui/index.js"),
+  bundle: true,
+  format: "esm",
+  target: "es2022",
+  jsx: "automatic",
+  external: ["react", "react/jsx-runtime", "@paperclipai/plugin-sdk/ui"],
+});

@@ -30,6 +30,10 @@ Weights and reusable ARM64 libraries are external digest-bound build inputs.
 
 ## Assessment recovery specification
 
+The [Vision Pilot component requirements draft](specification/component-requirements-draft.json)
+records the Perception and Assessment use cases, requirements, design and
+verification plan from SDV-2.
+
 [VP-UC-03 → VP-RQ-07 → VP-TC-07](specification/assessment-recovery.json)
 records the draft behavior, design references and verification criteria for
 Assessment recovery. From a clean checkout, reproduce the offline result with
@@ -40,8 +44,8 @@ receipt_dir=$(mktemp -d)
 python3.12 -B tools/verify_assessment_recovery.py --receipt "$receipt_dir/VP-TC-07.json"
 ```
 
-The [Paperclip project tabs](tools/paperclip-specification/README.md) show
-linked specification records and a matching run receipt for the Vision Pilot
+The [Paperclip project tabs](tools/paperclip-specification/README.md) show the
+linked draft records and the retained VP-TC-07 receipt for the Vision Pilot
 decision owner.
 
 ## Ownership and dependencies

@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 1,
+  "title": "Vision Pilot — Component Requirements Draft",
+  "baseline": "1.0",
+  "reviewStatus": "Draft",
+  "source": {
+    "issue": "SDV-2",
+    "revisions": {
+      "use-cases": "1096c3d4-ca5b-42dd-86a9-d5481120aaf0",
+      "requirements": "c3acb87f-3dd1-4b72-bc43-390b902ff93a",
+      "design": "9ec102b7-58b6-4329-a36d-c9cd09db9b34",
+      "component-verification": "1cf8e903-e266-4c87-8538-75832b43d72d",
+      "traceability": "7727bdbf-5d57-4c7e-ba07-2fe998b5f3c6"
+    }
+  },
+  "scope": {
+    "useCases": "Vision Pilot produces capture-bound perception and assessment data for other components. The front-camera and vehicle-context providers supply the input contract. The SDV Demo Stand owns annotated video presentation and display recovery on Pi Cluster and M4 Driving Control.",
+    "requirements": "If the upstream stream stops, Assessment may receive no new input and emit no new message. The exchange and its consumer own expiry of the last result. UNAVAILABLE describes a result emitted while handling input with missing or unusable context.",
+    "design": "Perception 0.2.5 and Assessment 0.1.4 are separate Linux ARM64 Aos applications in the retained Jetson delivery. This design describes their component responsibilities and interfaces.",
+    "designLinks": [
+      {
+        "label": "Signed Jetson package and model lineage",
+        "url": "https://github.com/alexmaninblack/carla/blob/413f3164dd437dddd9a31b093953e98ec2e12ae8/outputs/pi-jetson-architecture/jetson-inputs-20261128/README.md#vision-source-and-binary-bindings"
+      }
+    ],
+    "exchange": "The exchange owns the retention of the latest result. A consumer applies its freshness rule and consumes the estimate for the matched capture. The retained demo RTSP ingress, Jetson annotation publisher, and Pi and M4 presentation paths are recorded at the system level.",
+    "verification": "Source fixtures support the test design. A qualification record identifies its source, package versions, fixtures and result. Qualification of the full matrix against the retained Jetson packages is planned."
+  },
+  "useCases": [
+    {
+      "id": "VP-UC-01",
+      "title": "Obtain perception results for a camera capture",
+      "component": "Perception",
+      "consumer": "Assessment",
+      "description": "When a valid, calibrated pair of front-camera frames arrives, Perception runs the configured models and publishes detections, path waypoints, and direct road-scene estimates. The result identifies the exact input pair. Perception withholds a new result when it rejects the input or inference fails."
+    },
+    {
+      "id": "VP-UC-02",
+      "title": "Obtain a current road-scene assessment",
+      "component": "Assessment",
+      "consumer": "A downstream Vision consumer",
+      "description": "When the stream is ready and the context matches the newer frame, Assessment publishes the estimated path and lead-object state with their validity. It also exposes a valid shadow plan when the required vehicle inputs and estimates are valid and planning succeeds."
+    },
+    {
+      "id": "VP-UC-03",
+      "title": "Recover a valid assessment after an input disruption",
+      "component": "Assessment",
+      "consumer": "A downstream Vision consumer",
+      "description": "After a source change, timing discontinuity, or loss of required context, the consumer can distinguish warm-up and unavailable results from a current assessment. Assessment rejects duplicates and out-of-order results, then resumes valid output when fresh, matching inputs arrive."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "VP-RQ-01",
+      "title": "Validate the camera pair",
+      "component": "Perception",
+      "description": "Perception shall admit two frames from the same source session, front camera, and calibration. Frame numbers, simulation timestamps, and sensor timestamps shall each increase within the pair. Image payloads shall match their declared digests. The current input profile shall accept a simulation-time interval of 80–120 ms inclusive.",
+      "useCases": [
+        "VP-UC-01"
+      ],
+      "design": [
+        "perception-input-and-models"
+      ],
+      "testCase": "VP-TC-01",
+      "links": [
+        {
+          "label": "Camera input contract",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/client.py#L55"
+        },
+        {
+          "label": "Frame validation",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/protocol.py#L68"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-02",
+      "title": "Publish capture-bound perception",
+      "component": "Perception",
+      "description": "Perception shall use the newer frame for single-frame inference and both frames for temporal inference. It shall publish the combined result with the original capture identities and active profiles. It shall withhold a new result for an immediately repeated pair, missing or mismatched calibration, or failed inference.",
+      "useCases": [
+        "VP-UC-01"
+      ],
+      "design": [
+        "perception-input-and-models"
+      ],
+      "testCase": "VP-TC-02",
+      "links": [
+        {
+          "label": "Input preparation",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/perception/vision_perception/preprocessing.py#L23"
+        },
+        {
+          "label": "Publication",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/perception/vision_perception/pipeline.py#L29"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-03",
+      "title": "Match context to the capture",
+      "component": "Assessment",
+      "description": "After warm-up, Assessment shall use context and calibration matching the binding and newer frame of the Perception result. Missing required context, unavailable calibration, or invalid model data shall yield UNAVAILABLE. Context for a different capture shall be rejected.",
+      "useCases": [
+        "VP-UC-02"
+      ],
+      "design": [
+        "assessment-interfaces"
+      ],
+      "testCase": "VP-TC-03",
+      "links": [
+        {
+          "label": "Context matching",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L27"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-04",
+      "title": "Publish the fused scene estimate",
+      "component": "Assessment",
+      "description": "Assessment shall publish the path and lead-object state with the input capture identity and a validity flag for each estimate. A valid observation of clear road shall be distinguishable from an unavailable lead estimate.",
+      "useCases": [
+        "VP-UC-02"
+      ],
+      "design": [
+        "assessment-interfaces"
+      ],
+      "testCase": "VP-TC-04",
+      "links": [
+        {
+          "label": "Assessment output contract",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/protocol.py#L224"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-05",
+      "title": "Publish planning results in shadow mode",
+      "component": "Assessment",
+      "description": "Assessment shall expose steering and acceleration through its data interface as advisory outputs. It shall mark the plan invalid when vehicle dynamics or profile data are missing, while preserving independently valid scene estimates.",
+      "useCases": [
+        "VP-UC-02"
+      ],
+      "design": [
+        "assessment-interfaces"
+      ],
+      "testCase": "VP-TC-05",
+      "links": [
+        {
+          "label": "Plan validity",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L46"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-06",
+      "title": "Reject duplicate and out-of-order results",
+      "component": "Assessment",
+      "description": "Within an unchanged stream, Assessment shall require strictly increasing producer sequence, newer-frame number, and newer-frame simulation time. Rejection shall preserve the last accepted values.",
+      "useCases": [
+        "VP-UC-03"
+      ],
+      "design": [
+        "assessment-recovery"
+      ],
+      "testCase": "VP-TC-06",
+      "links": [
+        {
+          "label": "Temporal ordering gate",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/temporal.py#L12"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-07",
+      "title": "Reset tracking and recover on fresh input",
+      "component": "Assessment",
+      "description": "Assessment shall reset tracking at startup and after a source, producer, or calibration change, a temporal discontinuity, or a loss of required context. The first accepted result in the new or recovered sequence shall be WARMING with invalid estimates. Subsequent valid, matched inputs shall allow AVAILABLE. The current profile shall treat a capture gap greater than one second as a discontinuity.",
+      "useCases": [
+        "VP-UC-03"
+      ],
+      "design": [
+        "assessment-recovery"
+      ],
+      "testCase": "VP-TC-07",
+      "links": [
+        {
+          "label": "Stream reset",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/temporal.py#L12"
+        },
+        {
+          "label": "Assessment recovery",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L27"
+        }
+      ]
+    },
+    {
+      "id": "VP-RQ-08",
+      "title": "Use actual elapsed capture time",
+      "component": "Assessment",
+      "description": "Assessment shall use elapsed simulation time between processed captures for temporal estimation and planning.",
+      "useCases": [
+        "VP-UC-02",
+        "VP-UC-03"
+      ],
+      "design": [
+        "assessment-recovery",
+        "assessment-interfaces"
+      ],
+      "testCase": "VP-TC-08",
+      "links": [
+        {
+          "label": "Elapsed capture time",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/temporal.py#L19"
+        },
+        {
+          "label": "Algorithm input",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L44"
+        }
+      ]
+    }
+  ],
+  "design": [
+    {
+      "id": "perception-input-and-models",
+      "title": "Camera inputs, model routing and Perception outputs",
+      "component": "Perception",
+      "description": "AutoSpeed and AutoSteer receive the newer frame. AutoDrive receives both frames, each prepared with its own camera mapping. The retained Jetson Perception package runs the three models with TensorRT FP32.",
+      "inputs": "Two ordered front-camera images, their capture identifiers, timestamps and digests, source identity, and matching calibration. The retained native profile receives 720p JPEG pairs through Camera Access.",
+      "outputs": "Detections, path waypoints, and direct estimates of object presence, distance, and curvature. The result includes both frame identities, producer sequence, and model and preprocessing profiles.",
+      "links": [
+        {
+          "label": "Camera contract",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/client.py#L55"
+        },
+        {
+          "label": "Input preparation",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/perception/vision_perception/preprocessing.py#L23"
+        },
+        {
+          "label": "Model input dispatch",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/perception/vision_perception/runtime.py#L50"
+        }
+      ]
+    },
+    {
+      "id": "assessment-interfaces",
+      "title": "Capture matching and Assessment outputs",
+      "component": "Assessment",
+      "description": "Match context to the newer capture and preserve the time between processed captures for fusion and planning. Track validity for lead state, path and plan separately. The pinned source references below describe the contract and implementation. The signed package lineage records the original native library source revision.",
+      "inputs": "A Perception result and calibration and context that match its newer frame. Context includes vehicle dynamics and profile when available.",
+      "outputs": "A frame-bound estimate of the path and lead-object state, an advisory steering and acceleration plan when calculable, and explicit validity information for each output.",
+      "links": [
+        {
+          "label": "Assessment core",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L15"
+        },
+        {
+          "label": "Temporal gate",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/temporal.py#L7"
+        },
+        {
+          "label": "Wire contract",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/contracts/vision-services.v1.json"
+        }
+      ]
+    },
+    {
+      "id": "assessment-recovery",
+      "title": "Temporal gate and recovery",
+      "component": "Assessment",
+      "description": "The temporal gate detects a stream identity change or a gap greater than one second. Assessment resets its algorithm and suppresses estimates during warm-up. A capture without required context reports UNAVAILABLE. The first fresh match after context returns warms tracking before the next valid match can produce estimates.",
+      "links": [
+        {
+          "label": "Temporal gate and gap threshold",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/temporal.py#L12"
+        },
+        {
+          "label": "Assessment reset and recovery",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/apps/assessment/vision_assessment/core.py#L22"
+        }
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "id": "VP-TC-01",
+      "title": "Camera pair admission",
+      "component": "Perception",
+      "description": "Replay otherwise valid pairs at 79, 80, 120, and 121 ms. Expect only the 80 and 120 ms cases to pass. Independently inject a reversed frame number, reversed sensor time, mismatched source or calibration, and altered image bytes. Verify rejection before inference.",
+      "links": [
+        {
+          "label": "Existing protocol fixtures",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_protocol.py#L25"
+        },
+        {
+          "label": "Camera input validation",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/common/vision_common/client.py#L55"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-02",
+      "title": "Model inputs, capture identity and publication",
+      "component": "Perception",
+      "description": "Send two visually distinct calibrated frames in order and capture the model inputs. Verify that AutoSpeed and AutoSteer receive the newer image and AutoDrive receives both in order. Verify that the result preserves both capture identities and the configured profiles and carries all three model outputs. Repeat with an immediately repeated pair, missing or mismatched calibration, and an injected inference failure. Each rejected input shall leave the publication count unchanged.",
+      "links": [
+        {
+          "label": "Preprocessing fixtures",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_preprocessing.py#L11"
+        },
+        {
+          "label": "Publication fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_pipeline.py#L17"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-03",
+      "title": "Capture and context match",
+      "component": "Assessment",
+      "description": "Start with a valid warmed stream. Remove context, mark calibration unavailable, and invalidate a model result in separate cases. Expect UNAVAILABLE and invalid estimates. Then alter the context source or frame identity. Verify rejection before fusion.",
+      "links": [
+        {
+          "label": "Assessment context fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_assessment.py#L38"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-04",
+      "title": "Fused output and lead validity",
+      "component": "Assessment",
+      "description": "Replay reference inputs for a lead object, clear road, and an unavailable estimate. Verify capture association and expected path and lead outputs. Clear road has valid=true, present=false, and unset distance and speed. An unavailable lead estimate has valid=false and unset presence, distance, and speed.",
+      "links": [
+        {
+          "label": "Protocol validity fixtures",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_protocol.py#L51"
+        },
+        {
+          "label": "Native clear-road fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_native_abi.py#L17"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-05",
+      "title": "Shadow planning with complete and incomplete inputs",
+      "component": "Assessment",
+      "description": "Feed a reference case that yields a valid plan. Repeat with dynamics missing and with the vehicle profile missing. Verify that plan values are unset in both cases and independently valid scene estimates remain available. Inspect the released Assessment resource bindings and verify that the output is exposed through the assessment data interface.",
+      "links": [
+        {
+          "label": "Missing dynamics and profile fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_assessment.py#L28"
+        },
+        {
+          "label": "Native interface fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_native_abi.py#L11"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-06",
+      "title": "Duplicate, order and preserved sequence",
+      "component": "Assessment",
+      "description": "Establish a valid stream. Replay a duplicate and independently hold or regress each of the three ordering fields. Verify rejection before fusion. Replay the same older result again and verify it is still rejected. Feed a newer result and verify that recovery starts.",
+      "links": [
+        {
+          "label": "Temporal regression fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_protocol.py#L89"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-07",
+      "title": "Warm-up, interruption and recovery",
+      "component": "Assessment",
+      "description": "Exercise startup, a producer restart, a source or calibration change, and context loss followed by recovery. Verify that WARMING carries invalid estimates. With other inputs valid, compare gaps of exactly one second and one second plus one nanosecond. Expect a gap reset only for the latter. Follow with fresh matched data and expect AVAILABLE once recovery is complete.",
+      "links": [
+        {
+          "label": "Gap and recovery fixtures",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_assessment.py#L43"
+        },
+        {
+          "label": "Epoch and calibration fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_protocol.py#L81"
+        }
+      ]
+    },
+    {
+      "id": "VP-TC-08",
+      "title": "Elapsed time across skipped captures",
+      "component": "Assessment",
+      "description": "Use 100 ms within each camera pair and 300 ms between the newer frames of two successive processed pairs. Verify that Assessment passes 300 ms to the algorithm. Repeat across a reset and verify that the warm-up result leaves elapsed time unset.",
+      "links": [
+        {
+          "label": "Assessment elapsed-time fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_assessment.py#L22"
+        },
+        {
+          "label": "Temporal protocol fixture",
+          "url": "https://github.com/alexmaninblack/vision-pilot-services/blob/9bc39eaff04494c6a134a216b2a96f10bd4b23a2/tests/test_protocol.py#L76"
+        }
+      ]
+    }
+  ]
+}

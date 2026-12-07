@@ -17,6 +17,7 @@ const root = resolve(plugin, "../..");
 const git = (...args) => execFileSync("git", ["-c", `safe.directory=${root}`, "-C", root, ...args], { encoding: "utf8" }).trim();
 const specBytes = await readFile(join(root, "specification/assessment-recovery.json"));
 const spec = JSON.parse(specBytes);
+const draft = JSON.parse(await readFile(join(root, "specification/component-requirements-draft.json"), "utf8"));
 const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
 const testBytes = await readFile(join(root, spec.verification.testSource));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -32,8 +33,32 @@ if (git("status", "--porcelain", "--untracked-files=all") ||
 // A presentation-only update can keep displaying the original test run.
 git("merge-base", "--is-ancestor", receipt.revision, "HEAD");
 if (git("diff", "--name-only", receipt.revision, "HEAD", "--", ".",
-    ":(exclude)README.md", ":(exclude)tools/paperclip-specification/")) {
+    ":(exclude)README.md", ":(exclude)tools/paperclip-specification/",
+    ":(exclude)specification/component-requirements-draft.json")) {
   throw new Error("Source or verification inputs changed after this receipt. Re-run VP-TC-07.");
+}
+const collections = [draft.useCases, draft.requirements, draft.design, draft.testCases];
+const [useCases, requirements, designs, testCases] = collections.map((records) => {
+  const index = new Map(records.map((record) => [record.id, record]));
+  if (!records.length || index.size !== records.length) throw new Error("Empty or duplicate specification records.");
+  return index;
+});
+const covered = { useCases: new Set(), design: new Set(), tests: new Set() };
+for (const requirement of requirements.values()) {
+  if (!requirement.useCases.length || !requirement.design.length || !testCases.has(requirement.testCase) ||
+      !requirement.useCases.every((id) => useCases.has(id)) || !requirement.design.every((id) => designs.has(id))) {
+    throw new Error(`Incomplete trace for ${requirement.id}.`);
+  }
+  for (const id of requirement.useCases) covered.useCases.add(id);
+  for (const id of requirement.design) covered.design.add(id);
+  covered.tests.add(requirement.testCase);
+}
+const testedRequirement = requirements.get(spec.requirement.id);
+if (covered.useCases.size !== useCases.size || covered.design.size !== designs.size || covered.tests.size !== testCases.size ||
+    testedRequirement?.testCase !== spec.verification.id || !testedRequirement.useCases.includes(spec.useCase.id) ||
+    !testedRequirement.design.includes("assessment-recovery") || testedRequirement.title !== spec.requirement.title ||
+    testCases.get(spec.verification.id)?.title !== spec.verification.title) {
+  throw new Error("The draft contains unlinked records or the retained test receipt does not match its trace.");
 }
 const testSource = testBytes.toString("utf8").split("class AssessmentRecoveryTests", 2)[1]?.split("\n\nif __name__", 1)[0];
 if (!testSource) throw new Error("Assessment recovery test source is missing.");
@@ -46,7 +71,7 @@ await copyFile(join(plugin, "package.json"), join(outputPath, "package.json"));
 await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
 await writeFile(join(dist, "snapshot.json"), JSON.stringify({
   binding: { companyId, projectId },
-  document: { spec, receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
+  document: { draft, verification: spec.verification, receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
 }, null, 2));
 
 await build({

@@ -3,10 +3,17 @@
 
 # Vision Pilot project tabs
 
-The plugin shows one Assessment recovery scenario in five project tabs after
-**Budget**. Follow **Use Cases → Requirements → Design → Test Cases → Test
-Results** and use the related-record links to move in either direction. Each
-record has a direct URL. The former **Specification** URL opens **Use Cases**.
+The plugin shows the Perception and Assessment component draft in five project
+tabs after **Budget**. Follow **Use Cases → Requirements → Design → Test Cases
+→ Test Results** and use related-record links to move in either direction.
+Each record has a direct URL. The former **Specification** URL opens **Use
+Cases**. The [component draft](../../specification/component-requirements-draft.json)
+records the source revisions from SDV-2. Display and recovery on the Pi and M4
+are system scenarios linked from the component boundary.
+
+Test Cases shows the eight expected checks and their source fixtures. The
+single retained VP-TC-07 run is shown in Test Results. The other seven test
+cases are planned, and the full Jetson package qualification is separate.
 
 Specification text is versioned in the Vision Pilot Services repository.
 The build binds the data to one Paperclip company and project. The installed
@@ -16,11 +23,12 @@ requires the signed-in user to be the selected project's decision owner.
 ## Build from a clean clone
 
 Run the [offline verification](../../README.md#assessment-recovery-specification)
-from the clone first or use a retained receipt when only the viewer and its
-documentation have changed. Set `receipt_dir` to the directory containing
-`VP-TC-07.json`. Set `vision_company_id` and `vision_project_id` to the UUIDs
-from your Vision Pilot project. Set `vision_plugin_dir` to an empty staging
-directory on the external SSD. Run from the clone root.
+from the clone first or use a retained receipt when only the viewer, its
+documentation, or the component draft catalog have changed. Set `receipt_dir`
+to the directory containing `VP-TC-07.json`. Set `vision_company_id` and
+`vision_project_id` to the UUIDs from your Vision Pilot project. Set
+`vision_plugin_dir` to an empty staging directory on the external SSD. Run from
+the clone root.
 
 ```sh
 docker run --rm --network none --user "$(id -u):$(id -g)" \
@@ -35,8 +43,10 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 The image is Paperclip v2026.1202.0. The build uses its SDK and bundler. The
 passing receipt must match the source specification and check source. An
 older receipt must come from an ancestor commit with identical repository
-contents outside the viewer and root README. Test Results shows the original
-tested commit and log.
+contents outside the viewer, root README, and imported draft catalog. The
+receipt still binds the exact Assessment recovery specification and executable
+test source. The build checks that the catalog links the same requirement and
+test case. Test Results shows the original tested commit and log.
 
 ## Install in Paperclip
 

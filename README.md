@@ -36,8 +36,10 @@ verification plan from SDV-2.
 
 [VP-UC-03 → VP-RQ-07 → VP-TC-07](specification/assessment-recovery.json)
 records the draft behavior, design references and verification criteria for
-Assessment recovery. From a clean checkout, reproduce the offline result with
-Python 3.12 and no third-party packages:
+Assessment recovery. Read the [design](specification/assessment-recovery-design.md)
+and the [test procedure](specification/vp-tc-07.md) for the responsibilities,
+transitions, steps, and expected results. From a clean checkout, reproduce the
+offline result with Python 3.12 and no third-party packages:
 
 ```sh
 receipt_dir=$(mktemp -d)

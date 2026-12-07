@@ -268,7 +268,7 @@
     },
     {
       "id": "assessment-recovery",
-      "title": "Temporal gate and recovery",
+      "title": "Assessment Recovery",
       "component": "Assessment",
       "description": "The temporal gate detects a stream identity change or a gap greater than one second. Assessment resets its algorithm and suppresses estimates during warm-up. A capture without required context reports UNAVAILABLE. The first fresh match after context returns warms tracking before the next valid match can produce estimates.",
       "links": [

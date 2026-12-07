@@ -4,7 +4,7 @@
 export default {
   id: "sdv-lab.vision-specification",
   apiVersion: 1,
-  version: "0.3.0",
+  version: "0.4.0",
   displayName: "Vision Specification",
   description: "Read the Vision Pilot component requirements draft and its recorded verification evidence.",
   author: "SDV Engineering",

@@ -15,6 +15,13 @@ Test Cases shows the eight expected checks and their source fixtures. The
 single retained VP-TC-07 run is shown in Test Results. The other seven test
 cases are planned, and the full Jetson package qualification is separate.
 
+Assessment Recovery and VP-TC-07 render the English
+[design](../../specification/assessment-recovery-design.md) and
+[test procedure](../../specification/vp-tc-07.md) directly in their cards. The
+design shows responsibilities and state transitions. The test case shows setup,
+steps, and expected results. Code references, test source, and the command to
+replay the check are available in separate expandable sections.
+
 Specification text is versioned in the Vision Pilot Services repository.
 The build binds the data to one Paperclip company and project. The installed
 Paperclip release authorizes plugin routes at company level, so the pilot also
@@ -43,10 +50,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 The image is Paperclip v2026.1202.0. The build uses its SDK and bundler. The
 passing receipt must match the source specification and check source. An
 older receipt must come from an ancestor commit with identical repository
-contents outside the viewer, root README, and imported draft catalog. The
-receipt still binds the exact Assessment recovery specification and executable
-test source. The build checks that the catalog links the same requirement and
-test case. Test Results shows the original tested commit and log.
+contents outside the viewer, root README, imported draft catalog, and the two
+readable notes above. The receipt still binds the exact executable Assessment
+recovery specification and test source. The build checks that the catalog
+links the same requirement and test case. Test Results shows the original
+tested commit and log.
 
 ## Install in Paperclip
 

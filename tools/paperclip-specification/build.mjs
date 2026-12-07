@@ -18,6 +18,12 @@ const git = (...args) => execFileSync("git", ["-c", `safe.directory=${root}`, "-
 const specBytes = await readFile(join(root, "specification/assessment-recovery.json"));
 const spec = JSON.parse(specBytes);
 const draft = JSON.parse(await readFile(join(root, "specification/component-requirements-draft.json"), "utf8"));
+const recoveryDesignPath = "specification/assessment-recovery-design.md";
+const recoveryTestPath = "specification/vp-tc-07.md";
+const [recoveryDesign, recoveryTest] = await Promise.all([
+  readFile(join(root, recoveryDesignPath), "utf8"),
+  readFile(join(root, recoveryTestPath), "utf8"),
+]);
 const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
 const testBytes = await readFile(join(root, spec.verification.testSource));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -34,7 +40,8 @@ if (git("status", "--porcelain", "--untracked-files=all") ||
 git("merge-base", "--is-ancestor", receipt.revision, "HEAD");
 if (git("diff", "--name-only", receipt.revision, "HEAD", "--", ".",
     ":(exclude)README.md", ":(exclude)tools/paperclip-specification/",
-    ":(exclude)specification/component-requirements-draft.json")) {
+    ":(exclude)specification/component-requirements-draft.json",
+    `:(exclude)${recoveryDesignPath}`, `:(exclude)${recoveryTestPath}`)) {
   throw new Error("Source or verification inputs changed after this receipt. Re-run VP-TC-07.");
 }
 const collections = [draft.useCases, draft.requirements, draft.design, draft.testCases];
@@ -71,7 +78,8 @@ await copyFile(join(plugin, "package.json"), join(outputPath, "package.json"));
 await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
 await writeFile(join(dist, "snapshot.json"), JSON.stringify({
   binding: { companyId, projectId },
-  document: { draft, verification: spec.verification, receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
+  document: { draft, verification: spec.verification, recoveryDesign, recoveryTest,
+    receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
 }, null, 2));
 
 await build({

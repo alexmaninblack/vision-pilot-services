@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useState } from "react";
-import { useHostLocation, useHostNavigation } from "@paperclipai/plugin-sdk/ui";
+import { MarkdownBlock, useHostLocation, useHostNavigation } from "@paperclipai/plugin-sdk/ui";
 import manifest from "./manifest.js";
 
 const tabPrefix = `plugin:${manifest.id}:`;
@@ -113,7 +113,7 @@ function SourceLinks({ links }) {
   );
 }
 
-function componentRecords({ draft, verification, receipt, testSource }) {
+function componentRecords({ draft, verification, recoveryDesign, recoveryTest, receipt, testSource }) {
   const { useCases, requirements, design, testCases } = draft;
   const link = (tab, id) => ({ tab, id });
   const toRequirements = (filter) => requirements.filter(filter).map(({ id }) => link("requirements", id));
@@ -140,7 +140,13 @@ function componentRecords({ draft, verification, receipt, testSource }) {
     design: design.map(({ id, title, component, description, inputs, outputs, links }) => ({
       id, title, label: component,
       reference: `Design · ${title}`,
-      content: <>
+      content: id === "assessment-recovery" ? <>
+        <MarkdownBlock content={recoveryDesign} />
+        <details>
+          <summary className="cursor-pointer">Implementation references</summary>
+          <SourceLinks links={links} />
+        </details>
+      </> : <>
         <p>{description}</p>
         {inputs && <p><strong>Inputs</strong> · {inputs}</p>}
         {outputs && <p><strong>Outputs</strong> · {outputs}</p>}
@@ -155,14 +161,22 @@ function componentRecords({ draft, verification, receipt, testSource }) {
       id: test.id, title: test.title,
       label: `${test.id} · ${checksFor(test) ? "Offline result available" : "Planned"}`,
       reference: `Test case · ${test.id}`,
-      content: <>
-        <p>{test.description}</p>
-        <SourceLinks links={test.links} />
-        {checksFor(test) && <details>
-          <summary className="cursor-pointer">Read test source</summary>
+      content: checksFor(test) ? <>
+        <MarkdownBlock content={recoveryTest} />
+        <details>
+          <summary className="cursor-pointer">Run instructions</summary>
+          <p>Run from a clean Vision Pilot Services checkout with Python 3.12.</p>
+          <pre className="mt-2 overflow-auto text-sm">{`receipt_dir=$(mktemp -d)\npython3.12 -B tools/verify_assessment_recovery.py --receipt "$receipt_dir/VP-TC-07.json"`}</pre>
+        </details>
+        <details>
+          <summary className="cursor-pointer">Automated test source</summary>
+          <SourceLinks links={test.links} />
           <p className="mt-2 text-sm text-muted-foreground">{verification.testSource}</p>
           <pre className="mt-2 overflow-auto text-sm">{testSource}</pre>
-        </details>}
+        </details>
+      </> : <>
+        <p>{test.description}</p>
+        <SourceLinks links={test.links} />
       </>,
       related: [
         ...toRequirements((requirement) => requirement.testCase === test.id),

@@ -21,13 +21,19 @@ const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
 const testBytes = await readFile(join(root, spec.verification.testSource));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 if (git("status", "--porcelain", "--untracked-files=all") ||
-    receipt.revision !== git("rev-parse", "HEAD") ||
+    !/^[0-9a-f]{40}$/.test(receipt.revision) ||
     receipt.verificationId !== spec.verification.id ||
     receipt.specificationSha256 !== digest(specBytes) ||
     receipt.testsSha256 !== digest(testBytes) ||
     receipt.testsRun !== spec.verification.checks.length ||
     !receipt.startedFromCleanCheckout || !receipt.passed) {
   throw new Error("The passing receipt must match the clean checkout and its complete check list.");
+}
+// A presentation-only update can keep displaying the original test run.
+git("merge-base", "--is-ancestor", receipt.revision, "HEAD");
+if (git("diff", "--name-only", receipt.revision, "HEAD", "--", ".",
+    ":(exclude)README.md", ":(exclude)tools/paperclip-specification/")) {
+  throw new Error("Source or verification inputs changed after this receipt. Re-run VP-TC-07.");
 }
 const testSource = testBytes.toString("utf8").split("class AssessmentRecoveryTests", 2)[1]?.split("\n\nif __name__", 1)[0];
 if (!testSource) throw new Error("Assessment recovery test source is missing.");

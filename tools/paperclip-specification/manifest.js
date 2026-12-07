@@ -4,7 +4,7 @@
 export default {
   id: "sdv-lab.vision-specification",
   apiVersion: 1,
-  version: "0.1.0",
+  version: "0.2.0",
   displayName: "Vision Specification",
   description: "Read the Vision Pilot assessment recovery specification and offline evidence.",
   author: "SDV Engineering",
@@ -20,12 +20,19 @@ export default {
     companyResolution: { from: "query", key: "companyId" },
   }],
   ui: {
-    slots: [{
+    slots: [
+      ["specification", "Use Cases"],
+      ["requirements", "Requirements"],
+      ["design", "Design"],
+      ["test-cases", "Test Cases"],
+      ["test-results", "Test Results"],
+    ].map(([id, displayName], order) => ({
       type: "detailTab",
-      id: "specification",
-      displayName: "Specification",
-      exportName: "SpecificationTab",
+      id,
+      displayName,
+      exportName: "TraceTab",
       entityTypes: ["project"],
-    }],
+      order,
+    })),
   },
 };

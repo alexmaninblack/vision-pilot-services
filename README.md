@@ -40,8 +40,8 @@ receipt_dir=$(mktemp -d)
 python3.12 -B tools/verify_assessment_recovery.py --receipt "$receipt_dir/VP-TC-07.json"
 ```
 
-The [Paperclip Specification tab](tools/paperclip-specification/README.md)
-displays the specification and a matching run receipt for the Vision Pilot
+The [Paperclip project tabs](tools/paperclip-specification/README.md) show
+linked specification records and a matching run receipt for the Vision Pilot
 decision owner.
 
 ## Ownership and dependencies

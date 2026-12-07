@@ -51,11 +51,15 @@ function AssessmentTrace({ companyId, projectId }) {
     record: id,
   })}`);
   const demoStand = navigation.linkProps(`/issues/${draft.source.issue}#document-demo-stand-integration`);
+  const baselineReview = navigation.linkProps(`/issues/${draft.source.issue}#document-baseline-review`);
 
   return (
     <div className="space-y-4 max-w-5xl" aria-label={`${slot.displayName} · Vision Pilot`}>
       <header className="space-y-1">
-        <p className="text-sm text-muted-foreground">{draft.title} · Baseline {draft.baseline}</p>
+        <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+          <p>{draft.title} · Baseline {draft.baseline}</p>
+          <a {...baselineReview} className="underline">Baseline review history</a>
+        </div>
         <h2 className="text-xl font-semibold">{slot.displayName}</h2>
         <Scope tab={slot.id} draft={draft} demoStand={demoStand} />
       </header>

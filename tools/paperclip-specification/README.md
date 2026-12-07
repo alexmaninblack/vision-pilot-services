@@ -30,6 +30,11 @@ The build binds the data to one Paperclip company and project. The installed
 Paperclip release authorizes plugin routes at company level, so the pilot also
 requires the signed-in user to be the selected project's decision owner.
 
+**Baseline review history** opens the review scope in SDV-2 from any of the
+five tabs. The review links to the original Board decision and its exact
+revision, and to the demo-stand integration and evidence. Hiding SDV-2 from
+Tasks preserves those direct links. The component specification stays Draft.
+
 ## Build from a clean clone
 
 Run the [offline verification](../../README.md#assessment-recovery-specification)

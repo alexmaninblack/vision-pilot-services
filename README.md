@@ -32,7 +32,8 @@ Weights and reusable ARM64 libraries are external digest-bound build inputs.
 
 The [Vision Pilot component requirements draft](specification/component-requirements-draft.json)
 records the Perception and Assessment use cases, requirements, design and
-verification plan from SDV-2.
+verification plan from SDV-2. The [specification directory](specification/)
+contains the readable design sections and test procedures shown in Paperclip.
 
 [VP-UC-03 → VP-RQ-07 → VP-TC-07](specification/assessment-recovery.json)
 records the draft behavior, design references and verification criteria for

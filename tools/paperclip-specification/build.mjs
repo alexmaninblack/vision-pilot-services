@@ -18,12 +18,10 @@ const git = (...args) => execFileSync("git", ["-c", `safe.directory=${root}`, "-
 const specBytes = await readFile(join(root, "specification/assessment-recovery.json"));
 const spec = JSON.parse(specBytes);
 const draft = JSON.parse(await readFile(join(root, "specification/component-requirements-draft.json"), "utf8"));
-const recoveryDesignPath = "specification/assessment-recovery-design.md";
-const recoveryTestPath = "specification/vp-tc-07.md";
-const [recoveryDesign, recoveryTest] = await Promise.all([
-  readFile(join(root, recoveryDesignPath), "utf8"),
-  readFile(join(root, recoveryTestPath), "utf8"),
-]);
+const cardFiles = [
+  ...draft.design.map(({ id }) => [id, `specification/${id}-design.md`]),
+  ...draft.testCases.map(({ id }) => [id, `specification/${id.toLowerCase()}.md`]),
+];
 const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
 const testBytes = await readFile(join(root, spec.verification.testSource));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -41,7 +39,7 @@ git("merge-base", "--is-ancestor", receipt.revision, "HEAD");
 if (git("diff", "--name-only", receipt.revision, "HEAD", "--", ".",
     ":(exclude)README.md", ":(exclude)tools/paperclip-specification/",
     ":(exclude)specification/component-requirements-draft.json",
-    `:(exclude)${recoveryDesignPath}`, `:(exclude)${recoveryTestPath}`)) {
+    ...cardFiles.map(([, path]) => `:(exclude)${path}`))) {
   throw new Error("Source or verification inputs changed after this receipt. Re-run VP-TC-07.");
 }
 const collections = [draft.useCases, draft.requirements, draft.design, draft.testCases];
@@ -69,6 +67,11 @@ if (covered.useCases.size !== useCases.size || covered.design.size !== designs.s
 }
 const testSource = testBytes.toString("utf8").split("class AssessmentRecoveryTests", 2)[1]?.split("\n\nif __name__", 1)[0];
 if (!testSource) throw new Error("Assessment recovery test source is missing.");
+const cardText = Object.fromEntries(await Promise.all(cardFiles.map(async ([id, path]) => {
+  const markdown = await readFile(join(root, path), "utf8");
+  if (!markdown.trim()) throw new Error(`Missing readable content for ${id}.`);
+  return [id, markdown];
+})));
 
 // Build with the SDK and bundler inside the pinned Paperclip image.
 const { build } = await import("/app/node_modules/esbuild/lib/main.js");
@@ -78,7 +81,7 @@ await copyFile(join(plugin, "package.json"), join(outputPath, "package.json"));
 await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
 await writeFile(join(dist, "snapshot.json"), JSON.stringify({
   binding: { companyId, projectId },
-  document: { draft, verification: spec.verification, recoveryDesign, recoveryTest,
+  document: { draft, verification: spec.verification, cardText,
     receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
 }, null, 2));
 

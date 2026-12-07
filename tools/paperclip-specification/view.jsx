@@ -70,7 +70,7 @@ function AssessmentTrace({ companyId, projectId }) {
           ))}
         </nav>
         {selected ? (
-          <article className="min-w-0 space-y-3 rounded-lg border p-4 md:col-span-2" aria-labelledby="vision-record-title">
+          <article key={selected.id} className="min-w-0 space-y-3 rounded-lg border p-4 md:col-span-2" aria-labelledby="vision-record-title">
             <h3 id="vision-record-title" className="text-lg font-semibold">{selected.title}</h3>
             {selected.content}
             <nav className="flex flex-wrap gap-3 border-t pt-3 text-sm" aria-label="Related records">
@@ -113,7 +113,7 @@ function SourceLinks({ links }) {
   );
 }
 
-function componentRecords({ draft, verification, recoveryDesign, recoveryTest, receipt, testSource }) {
+function componentRecords({ draft, verification, cardText, receipt, testSource }) {
   const { useCases, requirements, design, testCases } = draft;
   const link = (tab, id) => ({ tab, id });
   const toRequirements = (filter) => requirements.filter(filter).map(({ id }) => link("requirements", id));
@@ -137,20 +137,15 @@ function componentRecords({ draft, verification, recoveryDesign, recoveryTest, r
         link("test-cases", requirement.testCase),
       ],
     })),
-    design: design.map(({ id, title, component, description, inputs, outputs, links }) => ({
+    design: design.map(({ id, title, component, links }) => ({
       id, title, label: component,
       reference: `Design · ${title}`,
-      content: id === "assessment-recovery" ? <>
-        <MarkdownBlock content={recoveryDesign} />
+      content: <>
+        <MarkdownBlock content={cardText[id]} />
         <details>
           <summary className="cursor-pointer">Implementation references</summary>
           <SourceLinks links={links} />
         </details>
-      </> : <>
-        <p>{description}</p>
-        {inputs && <p><strong>Inputs</strong> · {inputs}</p>}
-        {outputs && <p><strong>Outputs</strong> · {outputs}</p>}
-        <SourceLinks links={links} />
       </>,
       related: [
         ...toRequirements((requirement) => requirement.design.includes(id)),
@@ -161,22 +156,21 @@ function componentRecords({ draft, verification, recoveryDesign, recoveryTest, r
       id: test.id, title: test.title,
       label: `${test.id} · ${checksFor(test) ? "Offline result available" : "Planned"}`,
       reference: `Test case · ${test.id}`,
-      content: checksFor(test) ? <>
-        <MarkdownBlock content={recoveryTest} />
-        <details>
+      content: <>
+        <MarkdownBlock content={cardText[test.id]} />
+        {checksFor(test) && <details>
           <summary className="cursor-pointer">Run instructions</summary>
           <p>Run from a clean Vision Pilot Services checkout with Python 3.12.</p>
           <pre className="mt-2 overflow-auto text-sm">{`receipt_dir=$(mktemp -d)\npython3.12 -B tools/verify_assessment_recovery.py --receipt "$receipt_dir/VP-TC-07.json"`}</pre>
-        </details>
+        </details>}
         <details>
-          <summary className="cursor-pointer">Automated test source</summary>
+          <summary className="cursor-pointer">{checksFor(test) ? "Automated test source" : "Reference fixtures"}</summary>
           <SourceLinks links={test.links} />
-          <p className="mt-2 text-sm text-muted-foreground">{verification.testSource}</p>
-          <pre className="mt-2 overflow-auto text-sm">{testSource}</pre>
+          {checksFor(test) && <>
+            <p className="mt-2 text-sm text-muted-foreground">{verification.testSource}</p>
+            <pre className="mt-2 overflow-auto text-sm">{testSource}</pre>
+          </>}
         </details>
-      </> : <>
-        <p>{test.description}</p>
-        <SourceLinks links={test.links} />
       </>,
       related: [
         ...toRequirements((requirement) => requirement.testCase === test.id),

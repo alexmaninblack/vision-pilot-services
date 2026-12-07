@@ -11,16 +11,19 @@ Cases**. The [component draft](../../specification/component-requirements-draft.
 records the source revisions from SDV-2. Display and recovery on the Pi and M4
 are system scenarios linked from the component boundary.
 
-Test Cases shows the eight expected checks and their source fixtures. The
-single retained VP-TC-07 run is shown in Test Results. The other seven test
-cases are planned, and the full Jetson package qualification is separate.
+Each Design card renders a Git document with component responsibilities,
+interfaces, and behavior. Its code links are grouped under **Implementation
+references**. Each Test Cases card renders a procedure with setup, steps,
+expected results, and pass criteria. **Reference fixtures** are expandable
+for planned cases. VP-TC-07 also provides **Run instructions** and **Automated
+test source**. Its original offline result is shown in Test Results. The
+other seven cases are planned, and the full Jetson package qualification
+is separate.
 
-Assessment Recovery and VP-TC-07 render the English
-[design](../../specification/assessment-recovery-design.md) and
-[test procedure](../../specification/vp-tc-07.md) directly in their cards. The
-design shows responsibilities and state transitions. The test case shows setup,
-steps, and expected results. Code references, test source, and the command to
-replay the check are available in separate expandable sections.
+In [specification](../../specification/), a design document is named
+`<design-id>-design.md` and a test procedure is named after its lower-case
+test ID, for example `vp-tc-07.md`. The catalog supplies the IDs and links.
+The build requires a readable document for every Design and Test Cases card.
 
 Specification text is versioned in the Vision Pilot Services repository.
 The build binds the data to one Paperclip company and project. The installed
@@ -50,11 +53,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 The image is Paperclip v2026.1202.0. The build uses its SDK and bundler. The
 passing receipt must match the source specification and check source. An
 older receipt must come from an ancestor commit with identical repository
-contents outside the viewer, root README, imported draft catalog, and the two
-readable notes above. The receipt still binds the exact executable Assessment
-recovery specification and test source. The build checks that the catalog
-links the same requirement and test case. Test Results shows the original
-tested commit and log.
+contents outside the viewer, root README, imported draft catalog, and the
+readable card documents above. The receipt still binds the exact executable
+Assessment recovery specification and test source. The build checks that
+the catalog links the same requirement and test case. Test Results shows the
+original tested commit and log.
 
 ## Install in Paperclip
 

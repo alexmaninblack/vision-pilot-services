@@ -117,6 +117,25 @@ function SourceLinks({ links }) {
   );
 }
 
+function RequirementContract({ inputs, rules, result }) {
+  return <>
+    <section>
+      <h4 className="font-medium">Inputs</h4>
+      <p>{inputs}</p>
+    </section>
+    <section>
+      <h4 className="font-medium">Required behavior</h4>
+      <ul className="list-disc space-y-1 pl-5">
+        {rules.map((rule) => <li key={rule}>{rule}</li>)}
+      </ul>
+    </section>
+    <section>
+      <h4 className="font-medium">Observable result</h4>
+      <p>{result}</p>
+    </section>
+  </>;
+}
+
 function componentRecords({ draft, verification, cardText, receipt, testSource }) {
   const { useCases, requirements, design, testCases } = draft;
   const link = (tab, id) => ({ tab, id });
@@ -134,7 +153,7 @@ function componentRecords({ draft, verification, cardText, receipt, testSource }
     requirements: requirements.map((requirement) => ({
       id: requirement.id, title: requirement.title, label: `${requirement.id} · ${requirement.component}`,
       reference: `Requirement · ${requirement.id}`,
-      content: <><p>{requirement.description}</p><SourceLinks links={requirement.links} /></>,
+      content: <RequirementContract {...requirement.contract} />,
       related: [
         ...requirement.useCases.map((id) => link("specification", id)),
         ...requirement.design.map((id) => link("design", id)),

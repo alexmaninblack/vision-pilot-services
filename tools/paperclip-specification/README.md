@@ -11,6 +11,8 @@ Cases**. The [component draft](../../specification/component-requirements-draft.
 records the source revisions from SDV-2. Display and recovery on the Pi and M4
 are system scenarios linked from the component boundary.
 
+Each Requirements card states the inputs, required behavior, and observable
+result. The related-record links open the use case, design, and test procedure.
 Each Design card renders a Git document with component responsibilities,
 interfaces, and behavior. Its code links are grouped under **Implementation
 references**. Each Test Cases card renders a procedure with setup, steps,

@@ -49,7 +49,13 @@ const [useCases, requirements, designs, testCases] = collections.map((records) =
   return index;
 });
 const covered = { useCases: new Set(), design: new Set(), tests: new Set() };
+const hasText = (value) => typeof value === "string" && value.trim().length > 0;
 for (const requirement of requirements.values()) {
+  const { inputs, rules, result } = requirement.contract ?? {};
+  if ("links" in requirement || !hasText(inputs) || !hasText(result) ||
+      !Array.isArray(rules) || !rules.length || !rules.every(hasText)) {
+    throw new Error(`Incomplete requirement contract for ${requirement.id}.`);
+  }
   if (!requirement.useCases.length || !requirement.design.length || !testCases.has(requirement.testCase) ||
       !requirement.useCases.every((id) => useCases.has(id)) || !requirement.design.every((id) => designs.has(id))) {
     throw new Error(`Incomplete trace for ${requirement.id}.`);

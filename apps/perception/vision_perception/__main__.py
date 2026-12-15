@@ -18,6 +18,7 @@ def main():
     root=Path('/app');manifest=json.loads((root/'service-manifest.json').read_bytes());version=p.version(manifest['version'])
     runtime=Runtime(root);publisher=Client('perception-publish')
     stop=threading.Event();epoch=str(uuid4());sequence=0;last=None;failure=None
+    recovery_pending=False
     for name in (signal.SIGTERM,signal.SIGINT):signal.signal(name,lambda *_:stop.set())
     try:
         while not stop.is_set():
@@ -33,7 +34,23 @@ def main():
                 value=dict(schemaVersion=1,kind='perception',binding=binding,frames=frames,
                     producer=dict(epoch=epoch,sequence=sequence,serviceVersion=version),modelProfile=p.MODEL_PROFILE,
                     preprocessingProfile=p.PREPROCESSING_PROFILE,models=models,timingsMs=timings)
-                p.perception(value);publisher.request('publish',value=value);failure=None
+                p.perception(value)
+                # Only an attempted publication can begin a recovery episode.
+                try:publisher.request('publish',value=value)
+                except (p.Invalid,OSError):
+                    recovery_pending=True
+                    raise
+                if recovery_pending:
+                    # Acceptance consumes the episode even if stdout is unavailable.
+                    recovery_pending=False
+                    notice=json.dumps(dict(state='AVAILABLE',reason='PUBLICATION_RECOVERED',message='Perception publication recovered'))
+                    stream=sys.stdout
+                    if stream is not None:
+                        try:
+                            stream.write(notice+'\n')
+                            stream.flush()
+                        except (OSError,ValueError):pass
+                failure=None
             except (p.Invalid,OSError) as error:
                 code=str(error) if isinstance(error,p.Invalid) else 'RESOURCE_UNAVAILABLE'
                 if code!=failure:print(json.dumps(dict(state='UNAVAILABLE',reason=code)),flush=True);failure=code

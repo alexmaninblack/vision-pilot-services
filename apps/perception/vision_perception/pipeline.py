@@ -3,6 +3,8 @@
 """Prepare one camera pair ahead of a single inference and publication worker."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import sys
+from threading import Lock
 from uuid import uuid4
 
 from vision_common import protocol as p
@@ -19,16 +21,20 @@ def run_pipeline(runtime, stop, version):
     last = None
     capture_failure = None
     publication_failure = None
+    recovery_pending = False
+    output_lock = Lock()
 
     def report_failure(error, previous):
         code = str(error) if isinstance(error, p.Invalid) else 'RESOURCE_UNAVAILABLE'
         if code != previous:
-            print(json.dumps(dict(state='UNAVAILABLE', reason=code)), flush=True)
+            notice = json.dumps(dict(state='UNAVAILABLE', reason=code))
+            with output_lock:
+                print(notice, flush=True)
         stop.wait(.1)
         return code
 
     def infer_and_publish(prepared, binding, frames, exchange_epoch):
-        nonlocal sequence, publication_failure
+        nonlocal sequence, publication_failure, recovery_pending
         try:
             models, timings = runtime.infer_prepared(prepared)
             sequence += 1
@@ -39,7 +45,25 @@ def run_pipeline(runtime, stop, version):
             p.perception(result)
             # Preserve the Exchange epoch that granted this pair's calibration.
             publisher.epoch = exchange_epoch
-            publisher.request('publish', value=result)
+            # Only an attempted publication can begin a recovery episode.
+            try:
+                publisher.request('publish', value=result)
+            except (p.Invalid, OSError):
+                recovery_pending = True
+                raise
+            if recovery_pending:
+                # Acceptance consumes the episode even if stdout is unavailable.
+                recovery_pending = False
+                notice = json.dumps(dict(state='AVAILABLE', reason='PUBLICATION_RECOVERED',
+                                         message='Perception publication recovered'))
+                stream = sys.stdout
+                if stream is not None:
+                    try:
+                        with output_lock:
+                            stream.write(notice + '\n')
+                            stream.flush()
+                    except (OSError, ValueError):
+                        pass
             publication_failure = None
         except (p.Invalid, OSError) as error:
             publication_failure = report_failure(error, publication_failure)

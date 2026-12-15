@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 from threading import Event
 from types import SimpleNamespace
 import unittest
@@ -87,6 +88,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(prepared, [0, 1, 0])
         self.assertEqual(published, [(sequence, fixtures.uid(sequence + 11)) for sequence in (1, 2, 3)])
         self.assertIn('EXCHANGE_EPOCH_MISMATCH', diagnostics.getvalue())
+        notices = [json.loads(line) for line in diagnostics.getvalue().splitlines()]
+        self.assertEqual([row['reason'] for row in notices],
+                         ['EXCHANGE_EPOCH_MISMATCH', 'PUBLICATION_RECOVERED'])
+        self.assertEqual(notices[-1]['state'], 'AVAILABLE')
 
 
 if __name__ == '__main__':

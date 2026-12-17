@@ -27,7 +27,17 @@ def tensors(decoded, mappings, np, cv2, *, buffers=None):
     shape (1, 3, 512, 1024), in shared, previous, current order. The caller
     must finish reading the returned tensors before reusing their buffers.
     """
-    destinations = repeat(None) if buffers is None else iter(buffers)
+    if buffers is None:
+        destinations = repeat(None)
+    else:
+        shared, previous, current = buffers
+        if (
+            np.shares_memory(shared, previous)
+            or np.shares_memory(shared, current)
+            or np.shares_memory(previous, current)
+        ):
+            raise ValueError("Output tensor buffers must not overlap in memory")
+        destinations = iter((shared, previous, current))
     cropped = cv2.resize(decoded[1][80:], (1024, 512), interpolation=cv2.INTER_LINEAR)
     plain = chw(cropped, np, out=next(destinations))
     temporal = []

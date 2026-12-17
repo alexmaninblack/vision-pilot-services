@@ -49,9 +49,10 @@ def _autospeed_detections(anchors):
         if best < _AUTOSPEED_SCORE_MIN:
             continue
         require(width > 0 and height > 0, 'AUTOSPEED_BOX_INVALID')
+        box = [cx-width/2, cy-height/2, cx+width/2, cy+height/2]
+        require(box[0] < box[2] and box[1] < box[3], 'AUTOSPEED_BOX_INVALID')
         candidates.append(dict(
-            box=[cx-width/2, cy-height/2, cx+width/2, cy+height/2],
-            score=best, classId=scores.index(best), probabilities=scores))
+            box=box, score=best, classId=scores.index(best), probabilities=scores))
     return dict(valid=True, detections=nms(candidates))
 
 

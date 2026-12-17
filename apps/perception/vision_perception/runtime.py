@@ -52,7 +52,14 @@ class Runtime:
         require(type(mappings) is list and len(mappings)==2,'CALIBRATION_PAIR_INVALID')
         for matrix in mappings:p.matrix(matrix)
         for raw in jpegs:dimensions(raw)
-        decoded=[cv2.imdecode(np.frombuffer(raw,np.uint8),cv2.IMREAD_COLOR) for raw in jpegs]
+        decoded=[]
+        for raw in jpegs:
+            buffer=np.frombuffer(raw,np.uint8)
+            try:
+                image=cv2.imdecode(buffer,cv2.IMREAD_COLOR)
+            except cv2.error as error:
+                raise Invalid('PIXEL_DECODE_INVALID') from error
+            decoded.append(image)
         require(all(image is not None and image.shape==(720,1280,3) for image in decoded),'PIXEL_DECODE_INVALID')
         after_decode=time.perf_counter()
         plain,temporal=tensors(decoded,mappings,np,cv2)

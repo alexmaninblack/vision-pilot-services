@@ -32,7 +32,12 @@ class Assessment:
         else:
             matched=False
             if context is not None:
-                p.context(context)
+                try:
+                    p.context(context)
+                except p.Invalid:
+                    self.algorithm.reset()
+                    self.recovering = True
+                    raise
                 matched=context['binding']==binding and context['frame']==current
                 if not matched:self.algorithm.reset();self.recovering=True;raise p.Invalid('CONTEXT_CAPTURE_MISMATCH')
             models_valid=all(value['valid'] for value in raw['models'].values())

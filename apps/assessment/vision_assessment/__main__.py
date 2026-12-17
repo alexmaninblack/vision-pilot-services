@@ -26,7 +26,10 @@ def main():
                 for client in (reader,context_reader,publisher):client.request('status')
                 raw=reader.request('latest',after=last)
                 if raw.get('kind')!='perception':stop.wait(.02);continue
-                last=raw['producer'];context=context_reader.request('context',binding=raw['binding'],frame=raw['frames'][-1])
+                last = raw['producer']
+                frames = raw['frames']
+                p.require(frames != [], 'PAIR_INVALID')
+                context = context_reader.request('context', binding=raw['binding'], frame=frames[-1])
                 if context.get('kind')!='context':context=None
                 value=core.process(raw,context);publisher.request('publish',value=value);failure=None
             except (p.Invalid,OSError) as error:

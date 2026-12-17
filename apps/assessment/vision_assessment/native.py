@@ -43,8 +43,17 @@ def encode(raw,context,seconds,homography):
 
 
 def decode(value):
-    p.require(value.abi==1 and value.path_count<=64 and value.steering_count<=64
-        and all(getattr(value,k) in (0,1) for k in ('lead_valid','lead_present','path_valid','plan_valid')),'NATIVE_OUTPUT_ABI_INVALID')
+    p.require(
+        value.abi == 1
+        and value.path_count <= 64
+        and value.steering_count <= 64
+        and all(
+            getattr(value, flag) in (0, 1)
+            for flag in ('lead_valid', 'lead_present', 'path_valid', 'plan_valid')
+        )
+        and not (value.lead_valid == 0 and value.lead_present == 1),
+        'NATIVE_OUTPUT_ABI_INVALID',
+    )
     result=absent()
     if value.lead_valid:
         present=bool(value.lead_present)

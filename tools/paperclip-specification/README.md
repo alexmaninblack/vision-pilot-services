@@ -37,6 +37,137 @@ five tabs. The review links to the original Board decision and its exact
 revision, and to the demo-stand integration and evidence. Hiding SDV-2 from
 Tasks preserves those direct links. The component specification stays Draft.
 
+## Inspect a proposed change
+
+| Change | Baseline context | Product evidence |
+| --- | --- | --- |
+| [SDV-197](../../specification/candidates/sdv-197.json) | Camera timing in a saved pair · VP-RQ-01 and VP-TC-01 | [Draft 17](https://github.com/alexmaninblack/vision-pilot-services/pull/17) · `772491f78` |
+| [SDV-205](../../specification/candidates/sdv-205.json) | AutoSpeed counts in a saved result · VP-RQ-02 and VP-TC-02 | [Draft 18](https://github.com/alexmaninblack/vision-pilot-services/pull/18) · `6f3e52a1a` |
+
+Both use VP-UC-01 and the Perception design. Each has a separate QA run,
+even though the pass counts are equal. SDV-197 is a direct delivery.
+SDV-205 includes a correction and a second review. Both remain proposals.
+
+The [SDV-205 proposal](../../specification/candidates/sdv-205.json) describes
+how to count AutoSpeed detections in a saved result. With its receipt
+included, select **SDV-205** in any tab. Follow the links at the bottom of
+the card to the other four views or the related baseline record. From
+**Test Results**, open the report and log, the original finding, the
+correction, QA and independent review. The title panel links to the product
+commit, the published specification and the PR.
+
+The delivery used specification `edcc0612`. GitHub snapshot `356b5bf8`
+has the same Git tree, `3e0b3eabb0c7066570e1dd9dd0b872edbf3e3fb0`.
+The proposal adds a diagnostic rule that consumes the published result.
+VP-RQ-02 still describes publication. VP-TC-02 stays planned. The synthetic
+diagnostic checks do not qualify the full procedure or the installed system.
+
+### Prepare an offline evidence snapshot
+
+Keep the delivery archive, exported receipt and PR observation outside Git.
+Use Node 24 or later. Set `change_dir` to the archived coordinator change
+directory containing `request.json`, `pins.json`, `signed/` or `revision/signed/`,
+`completion.json` and `returned.json`. Set `receipt_dir` to a private
+directory on the external SSD. Run from the repository root with the
+reviewed Git object and its parent available locally. For the original
+SDV-205 example the reviewed object is
+`6f3e52a1aafd3467257b1c9a51564e03b0e048a2`.
+
+```sh
+node --test tools/paperclip-specification/candidates.test.mjs
+node tools/paperclip-specification/collect-candidate.mjs "$change_dir" SDV-205 \
+  > "$receipt_dir/SDV-205.json"
+```
+
+The exporter checks the parent, product tree, changed files, log hashes,
+test counts, distinct QA and review runs, publication and return links.
+Only the selected fields leave the archive. Compare the printed SHA-256
+with the reviewed proposal. The build rejects any receipt with different
+bytes. Treat a mismatch as a new review, even when the issue ID is unchanged.
+The receipt identifies Paperclip document revisions. It does not contain
+the full report, comments or test log. Opening them requires access to the
+original Paperclip account and project.
+
+Optionally capture PR status with a read-only GitHub request. The snapshot
+is valid at the recorded time. The plugin does not poll GitHub.
+
+```sh
+gh api repos/alexmaninblack/vision-pilot-services/pulls/18 \
+  --jq '{number,url:.html_url,head:.head.sha,base:.base.ref,draft,state,merged}' \
+  | jq -e --arg at "$(date -u +%FT%TZ)" '. + {observedAt:$at}' \
+  > "$receipt_dir/SDV-205.json.pr.json"
+```
+
+Append `/receipt/SDV-205.json` after the project ID in the build command
+below to include this proposal. Omitting all candidate paths builds the
+original baseline view. An absent PR observation leaves the current head
+unknown. A different observed head shows a warning on every proposal card
+and keeps the result attached to the original commit and QA run. A merge
+alone supplies no installation evidence.
+
+## Follow coordinator deliveries in staging
+
+Use the **Auto** conversation for a direct, plain-text request from the
+project owner. A leading Markdown quote marker makes a request read-only.
+Previewing a request does not assign work. A draft requires explicit
+intent and its own DCO decision.
+
+All five tabs use the same delivery state. **Analysis delayed** means
+the original process has more time to finish. **Delivery paused** means
+that a hold or failed exit prevents a verified result. Open the coordinator
+task for the next step. A private reservation during engineering is active
+only when it is the same file as the handoff receipt for this task and
+message. Identical text in a separate file still counts as a hold.
+
+**Technical review** follows the native pause for delegated decisions.
+**Awaiting sign-off** refers to the parent task's DCO request, including
+after a correction. Only its matching response can change that status.
+Sign-off alone does not establish a test result. The reviewed commit,
+fresh checks and coordinator return must still pass the evidence checks.
+
+Start with a private staging directory on the SSD. The host supplies a
+read-only archive root and a trusted, complete task index for the selected
+project. The index contains `binding.companyId` and `binding.projectId`.
+Set `discoverFrom` to the first issue number in scope to follow new
+deliveries automatically. The archive must be private to this instance.
+Automatic discovery waits for the coordinator's project binding before
+showing any data. For example, 197 includes SDV-197 and later bound tasks.
+
+The host can also supply `tasks` for earlier visibility before the
+technical handoff. Each task has `companyId`, `projectId`, `id` (the change folder
+UUID) and `identifier` (the Paperclip issue key). A task may also carry
+`observation` with the PR metadata described above. Keep the index outside
+Git. Explicit entries take precedence over discovery. A partial index
+cannot remove a verified run. Run only one writer per staging directory.
+
+```sh
+node tools/paperclip-specification/sync-deliveries.mjs \
+  "$change_archive" "$project_index" "$staging_dir" --watch
+```
+
+Omit `--watch` for one event. The watcher checks the index and archive
+every 15 seconds. The collector reads Git objects from the archived
+candidate checkout when present. It never runs project code. The writer
+replaces `delivery.json` atomically only after validating the full update.
+Keep this file private. The plugin worker looks for it next to its packaged
+`snapshot.json` after checking the project and decision owner. Without the
+file, the packaged snapshot still works. A visible tab checks for updates
+every 15 seconds. Publishing a staging file into a running instance is a
+separate operator action.
+
+| Evidence available | What appears in the five tabs |
+| --- | --- |
+| Registered delivery with one baseline trace | English proposal, acceptance criteria and a pending result |
+| Reviewed design for the same request and requirements revision | User story, design decision and links to the recorded material |
+| Signed checks, QA and separate review, draft PR and coordinator return | Offline result bound to the reviewed commit and QA run |
+
+New requests need no per-task plugin edit. A curated card, when present,
+must match its original receipt digest. Unmapped multi-target changes,
+unknown specification revisions and conflicting evidence stop the update.
+An earlier proposal URL follows its verified result. An older reviewed
+commit keeps its own identity when the PR moves. A new review of a
+different product revision requires a distinct evidence record.
+
 ## Build from a clean clone
 
 Run the [offline verification](../../README.md#assessment-recovery-specification)
@@ -60,9 +191,10 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
 The image is Paperclip v2026.1202.0. The build uses its SDK and bundler. The
 passing receipt must match the source specification and check source. An
 older receipt must come from an ancestor commit with identical repository
-contents outside the viewer, root README, imported draft catalog, and the
-readable card documents above. The receipt still binds the exact executable
-Assessment recovery specification and test source. The build checks that
+contents outside the viewer, root README, imported draft catalog, candidate
+JSON records, and the readable card documents above. The receipt still
+binds the exact executable Assessment recovery specification and test
+source. The build checks that
 the catalog links the same requirement and test case. Test Results shows the
 original tested commit and log.
 

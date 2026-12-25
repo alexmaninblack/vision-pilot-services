@@ -3,6 +3,7 @@
 
 import { readFile } from "node:fs/promises";
 import { definePlugin, runWorker } from "@paperclipai/plugin-sdk";
+import { currentDocument } from "./feed.mjs";
 
 const snapshot = JSON.parse(await readFile(new URL("./snapshot.json", import.meta.url), "utf8"));
 const unavailable = { status: 404, body: { error: "Specification unavailable" } };
@@ -20,7 +21,8 @@ const plugin = definePlugin({
     // pilot to the private project's configured decision owner as well.
     const project = await projects.get(params.projectId, companyId);
     if (project?.decisionOwnerUserId !== actor.userId) return unavailable;
-    return { status: 200, body: snapshot.document };
+    const body = await currentDocument(snapshot, new URL("./delivery.json", import.meta.url));
+    return { status: 200, body };
   },
 });
 

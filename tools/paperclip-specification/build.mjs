@@ -6,11 +6,12 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadCandidates } from "./candidates.mjs";
 
 const plugin = fileURLToPath(new URL(".", import.meta.url));
-const [receiptPath, outputPath, companyId, projectId] = process.argv.slice(2);
+const [receiptPath, outputPath, companyId, projectId, ...candidatePaths] = process.argv.slice(2);
 if (!receiptPath || !outputPath || !companyId || !projectId) {
-  throw new Error("Usage: node build.mjs RECEIPT OUTPUT COMPANY_ID PROJECT_ID");
+  throw new Error("Usage: node build.mjs RECEIPT OUTPUT COMPANY_ID PROJECT_ID [CANDIDATE_RECEIPT ...]");
 }
 
 const root = resolve(plugin, "../..");
@@ -39,6 +40,7 @@ git("merge-base", "--is-ancestor", receipt.revision, "HEAD");
 if (git("diff", "--name-only", receipt.revision, "HEAD", "--", ".",
     ":(exclude)README.md", ":(exclude)tools/paperclip-specification/",
     ":(exclude)specification/component-requirements-draft.json",
+    ":(exclude)specification/candidates/*.json",
     ...cardFiles.map(([, path]) => `:(exclude)${path}`))) {
   throw new Error("Source or verification inputs changed after this receipt. Re-run VP-TC-07.");
 }
@@ -79,6 +81,8 @@ const cardText = Object.fromEntries(await Promise.all(cardFiles.map(async ([id, 
   return [id, markdown];
 })));
 
+const candidates = await loadCandidates(candidatePaths, draft);
+
 // Build with the SDK and bundler inside the pinned Paperclip image.
 const { build } = await import("/app/node_modules/esbuild/lib/main.js");
 const dist = resolve(outputPath, "dist");
@@ -87,7 +91,7 @@ await copyFile(join(plugin, "package.json"), join(outputPath, "package.json"));
 await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
 await writeFile(join(dist, "snapshot.json"), JSON.stringify({
   binding: { companyId, projectId },
-  document: { draft, verification: spec.verification, cardText,
+  document: { draft, verification: spec.verification, cardText, candidates,
     receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
 }, null, 2));
 

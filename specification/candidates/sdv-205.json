@@ -1,0 +1,42 @@
+{
+  "issue": "SDV-205",
+  "revision": "6f3e52a1aafd3467257b1c9a51564e03b0e048a2",
+  "receiptSha256": "257ae7a4b6d07afd347d08cc0e81c0d00ee9eb824d44407b4fce37bd3aeee88c",
+  "catalog": "356b5bf8dcfed3461972c222e9a64615e7079a0a",
+  "trace": {
+    "specification": "VP-UC-01",
+    "requirements": "VP-RQ-02",
+    "design": "perception-input-and-models",
+    "test-cases": "VP-TC-02"
+  },
+  "title": "AutoSpeed counts from a saved result",
+  "useCase": "A Vision engineer opens a saved Perception result to understand what AutoSpeed detected. The engineer needs one count per class and must be able to tell an empty scene from a result where AutoSpeed was unavailable. The inspection works without a camera or a running vehicle.",
+  "requirement": {
+    "inputs": "One decoded Perception result, including the availability flag and detections for AutoSpeed.",
+    "rules": [
+      "Validate the entire result first. Reject invalid data with the original validation error, even if the invalid field belongs to another model.",
+      "For available detections, return four counts in class ID order from 0 to 3. Count each detection once using its declared class. An empty list gives four zeros.",
+      "For a valid unavailable result, return null. Do not edit the input, write output or publish a message."
+    ],
+    "result": "A fresh list of four counts, null for unavailable data, or a validation error. VP-RQ-02 still governs how Perception publishes the original result."
+  },
+  "design": [
+    "The caller reads and decodes the saved message. The diagnostic uses the same whole-message validator as Perception. It checks metadata, profiles, model outputs and timings before examining availability.",
+    "If validation fails, the caller receives the original error without a partial answer. A valid unavailable result ends the operation with null. Otherwise the diagnostic starts four counters at zero and increments the counter for each declared class.",
+    "Every call owns its counters. The caller can correct an invalid record and retry. The diagnostic never enters the live inference pipeline, so it leaves the service and its message format unchanged."
+  ],
+  "setup": "Use a fresh, valid synthetic Perception result for each trial. Keep a copy to compare after the call. Only change the fields named in the step.",
+  "steps": [
+    ["Supply available detections with class IDs 2, 0, 2 and 3, in that order.", "The counts are [1, 0, 2, 1]."],
+    ["Supply an available, empty detection list.", "The counts are [0, 0, 0, 0]."],
+    ["Set AutoSpeed to unavailable with null detections.", "The answer is null. The engineer can distinguish missing data from an empty scene."],
+    ["Supply 128 class 3 detections. Repeat with a 129th detection.", "The first call returns [0, 0, 0, 128]. The second raises the validation error without counts."],
+    ["Corrupt another model or a timing field. Try with AutoSpeed both available and unavailable.", "Both calls propagate the original error silently. Neither returns a list or null."],
+    ["Restore the mixed input and inspect it twice. Compare the saved input and synthetic publication bytes with their reference copies.", "Both lists have equal counts and separate storage. Inputs and publication bytes are unchanged."]
+  ],
+  "scope": "These checks use synthetic inputs. They do not establish frame routing, calibration failure handling or all other VP-TC-02 criteria. No hardware result is recorded.",
+  "finding": "A test could leave a substituted client in the pipeline. SDV-211 loaded the pipeline before substitution and checked that both client references were restored. QA and the reviewer checked the correction.",
+  "fix": "SDV-211",
+  "implementation": "apps/perception/vision_perception/model_publication_diagnostic.py",
+  "testSource": "tests/test_model_publication_diagnostic.py"
+}

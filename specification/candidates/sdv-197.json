@@ -1,0 +1,40 @@
+{
+  "issue": "SDV-197",
+  "revision": "772491f78faf8c7d542aff5c5edca8d638358378",
+  "receiptSha256": "5accb2d0986168c08480d926dd5567de63cb80944826c66e5e8e959613ff360e",
+  "catalog": "356b5bf8dcfed3461972c222e9a64615e7079a0a",
+  "trace": {
+    "specification": "VP-UC-01",
+    "requirements": "VP-RQ-01",
+    "design": "perception-input-and-models",
+    "test-cases": "VP-TC-01"
+  },
+  "title": "Largest camera time offset in a saved pair",
+  "useCase": "A Vision engineer wants to identify which of two saved camera frames was furthest from its simulation timestamp. The engineer needs the original frame number and the size of the discrepancy, even when the camera clock was behind.",
+  "requirement": {
+    "inputs": "One decoded Perception result with two ordered frames. Each frame carries a frame number, a sensor timestamp and a simulation timestamp in nanoseconds.",
+    "rules": [
+      "Validate the entire saved result before reporting a frame. Propagate the original validation error if any part is invalid.",
+      "For each frame, take the absolute difference between its sensor and simulation timestamps. Compare exact integer nanoseconds. Select the first frame if the differences are equal.",
+      "Return a fresh result for each call. Preserve the saved input and keep no state between calls."
+    ],
+    "result": "The original frame number and the nonnegative offset in nanoseconds. VP-RQ-01 continues to govern which pairs may enter Perception."
+  },
+  "design": [
+    "The engineer supplies a decoded message. The diagnostic applies the existing Perception validator to both frames and to the rest of the message. An error stops the operation before any result is returned.",
+    "The diagnostic subtracts each simulation timestamp from its sensor timestamp and compares the absolute values as integers. It replaces the first frame only when the second difference is strictly larger. This keeps the original ordering on ties and preserves precision for large timestamps.",
+    "The caller receives a new result with the selected frame and offset. All intermediate values belong to that call. A corrected message can be retried immediately. No camera access, inference or publication is required."
+  ],
+  "setup": "Use a synthetic saved Perception result with frames 41 and 42, 100 ms apart. Keep a copy and the original encoded bytes. Set offsets relative to each frame’s own simulation timestamp.",
+  "steps": [
+    ["Give frame 41 a +2 ms offset and frame 42 a −5 ms offset.", "Frame 42 wins with 5,000,000 ns."],
+    ["Use −7 ms and −2 ms, then reverse the signs.", "Frame 41 wins both times with 7,000,000 ns."],
+    ["Use +5 ms and −5 ms. Repeat with both offsets zero.", "Frame 41 wins both ties. The offsets are 5,000,000 ns and 0 ns respectively."],
+    ["Use simulation timestamps above 2⁵³ ns and offsets of 1 ns and 2 ns.", "Frame 42 wins with exactly 2 ns."],
+    ["Corrupt the second frame, then a field outside the pair in a separate trial.", "Each call returns the original validation error and no partial answer."],
+    ["Restore the first example, call it twice and compare the input and encoded bytes with their saved copies.", "Both answers are equal but independently owned. The input and encoded message are unchanged."]
+  ],
+  "scope": "Synthetic saved messages only. This run does not qualify JPEG integrity, the full VP-TC-01 admission procedure or live timing. QA and review recorded that the full VP-RQ-02 text was unavailable.",
+  "implementation": "apps/perception/vision_perception/camera_pair_diagnostic.py",
+  "testSource": "tests/test_camera_pair_diagnostic.py"
+}

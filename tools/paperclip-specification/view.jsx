@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import { MarkdownBlock, useHostLocation, useHostNavigation } from "@paperclipai/plugin-sdk/ui";
 import manifest from "./manifest.js";
+import { CandidateCard } from "./candidate.jsx";
+import { addCandidates } from "./records.js";
 
 const tabPrefix = `plugin:${manifest.id}:`;
 
@@ -21,15 +23,22 @@ function AssessmentTrace({ companyId, projectId }) {
     const controller = new AbortController();
     const query = new URLSearchParams({ companyId });
     const path = `/api/plugins/${manifest.id}/api/projects/${encodeURIComponent(projectId)}/assessment-recovery?${query}`;
-    fetch(path, { signal: controller.signal })
-      .then(async (response) => {
-        if (response.status === 404) return { data: null };
-        if (!response.ok) throw new Error("Specification request failed");
-        return { data: await response.json() };
-      })
-      .then((response) => { if (!controller.signal.aborted) setResult(response); })
-      .catch(() => { if (!controller.signal.aborted) setResult({ error: true }); });
-    return () => controller.abort();
+    let timer;
+    async function refresh() {
+      try {
+        if (document.hidden) return;
+        const response = await fetch(path, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok && response.status !== 404) throw new Error("Specification request failed");
+        const data = response.status === 404 ? null : await response.json();
+        if (!controller.signal.aborted) setResult({ data });
+      } catch {
+        if (!controller.signal.aborted) setResult({ error: true });
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 15000);
+      }
+    }
+    refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [companyId, projectId]);
 
   if (!companyId || !projectId) return null;
@@ -42,9 +51,11 @@ function AssessmentTrace({ companyId, projectId }) {
   if (!slot) return null;
 
   const { draft } = result.data;
-  const records = componentRecords(result.data);
+  const records = componentRecords(result.data, (url) => navigation.linkProps(url));
   const listing = records[slot.id];
-  const selectedId = params.get("record") ?? listing[0].id;
+  const requested = params.get("record") ?? listing[0].id;
+  const replacement = result.data.candidates?.find((row) => row.card.issue + "@proposal" === requested);
+  const selectedId = replacement?.id ?? requested;
   const selected = listing.find(({ id }) => id === selectedId);
   const linkProps = (tab, id) => navigation.linkProps(`${pathname}?${new URLSearchParams({
     tab: `${tabPrefix}${tab}`,
@@ -62,6 +73,9 @@ function AssessmentTrace({ companyId, projectId }) {
         </div>
         <h2 className="text-xl font-semibold">{slot.displayName}</h2>
         <Scope tab={slot.id} draft={draft} demoStand={demoStand} />
+        {result.data.candidates?.length > 0 && <p className="text-sm text-muted-foreground">
+          Proposed changes appear below the baseline records. Their offline results are tracked separately.
+        </p>}
       </header>
       <div className="grid gap-4 md:grid-cols-3">
         <nav className="flex flex-wrap gap-2 md:flex-col" aria-label={`${slot.displayName} records`}>
@@ -136,14 +150,14 @@ function RequirementContract({ inputs, rules, result }) {
   </>;
 }
 
-function componentRecords({ draft, verification, cardText, receipt, testSource }) {
+export function componentRecords({ draft, verification, cardText, receipt, testSource, candidates = [] }, hostLink) {
   const { useCases, requirements, design, testCases } = draft;
   const link = (tab, id) => ({ tab, id });
   const toRequirements = (filter) => requirements.filter(filter).map(({ id }) => link("requirements", id));
   const checksFor = (test) => test.id === receipt.verificationId;
   const outcome = receipt.passed ? "Passed" : "Failed";
   const runId = `${receipt.verificationId}@${receipt.completedAt}`;
-  return {
+  const records = {
     specification: useCases.map(({ id, title, description, component, consumer }) => ({
       id, title, label: `${id} · ${component}`,
       reference: `Use case · ${id}`,
@@ -220,4 +234,7 @@ function componentRecords({ draft, verification, cardText, receipt, testSource }
       related: [link("test-cases", receipt.verificationId), ...toRequirements((requirement) => requirement.testCase === receipt.verificationId)],
     }],
   };
+  addCandidates(records, candidates, (candidate, tab) =>
+    <CandidateCard candidate={candidate} tab={tab} hostLink={hostLink} />);
+  return records;
 }

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fromDelivery } from "./delivery.mjs";
 import { draftId, withUpdates } from "./feed.mjs";
+import { refreshPullHeads } from "./pull-heads.mjs";
 
 const [root, indexPath, output, mode] = process.argv.slice(2);
 assert(root && indexPath && output && (!mode || mode === "--watch"),
@@ -34,7 +35,8 @@ if (mode === "--watch") {
     await sleep(15000);
   }
 }
-const { binding, tasks = [], discoverFrom } = JSON.parse(await readFile(indexPath, "utf8"));
+const { binding, tasks = [], discoverFrom, checkPullHeads = false } = JSON.parse(await readFile(indexPath, "utf8"));
+assert.equal(typeof checkPullHeads, "boolean");
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 assert.match(binding.companyId, uuid);
 assert.match(binding.projectId, uuid);
@@ -48,7 +50,8 @@ for (const task of tasks) {
   assert.equal(task.companyId, binding.companyId);
   assert(!indexed.has(task.id), "Duplicate task index entry");
   indexed.add(task.id);
-  const record = fromDelivery(join(root, task.id), draft, binding.projectId, task.observation, task);
+  const record = fromDelivery(join(root, task.id), draft, binding.projectId,
+    checkPullHeads ? undefined : task.observation, task);
   if (record) candidates.push(record);
 }
 // Without a host task event, wait for the coordinator's own project binding.
@@ -74,18 +77,23 @@ const feed = { version: 1, binding, draft: draftId(draft), candidates };
 const snapshot = { binding, document: { draft } };
 withUpdates(snapshot, feed);
 const file = join(output, "delivery.json");
-const next = JSON.stringify(feed) + "\n";
 const previous = await readFile(file, "utf8").catch((error) => {
   if (error.code !== "ENOENT") throw error;
 });
-if (previous) {
-  const last = JSON.parse(previous);
+const last = previous === undefined ? undefined : JSON.parse(previous);
+if (previous !== undefined) {
   withUpdates(snapshot, last);
   for (const prior of last.candidates.filter((entry) => entry.result)) {
     const same = candidates.find(({ id }) => id === prior.id);
     assert.deepEqual(same?.result, prior.result, "Refusing to erase or replace reviewed evidence");
   }
 }
+// Only contact GitHub for validated deliveries, after preserving every existing run.
+if (checkPullHeads) {
+  await refreshPullHeads(candidates, last?.candidates ?? []);
+  withUpdates(snapshot, feed);
+}
+const next = JSON.stringify(feed) + "\n";
 if (next !== previous) {
   const tmp = file + "." + randomUUID();
   try {

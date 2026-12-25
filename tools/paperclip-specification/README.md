@@ -88,8 +88,9 @@ The receipt identifies Paperclip document revisions. It does not contain
 the full report, comments or test log. Opening them requires access to the
 original Paperclip account and project.
 
-Optionally capture PR status with a read-only GitHub request. The snapshot
-is valid at the recorded time. The plugin does not poll GitHub.
+For an offline archive, optionally capture PR status with a read-only
+GitHub request. The snapshot is valid at the recorded time. Live feeds
+can instead use the automatic check described below.
 
 ```sh
 gh api repos/alexmaninblack/vision-pilot-services/pulls/18 \
@@ -139,6 +140,36 @@ UUID) and `identifier` (the Paperclip issue key). A task may also carry
 `observation` with the PR metadata described above. Keep the index outside
 Git. Explicit entries take precedence over discovery. A partial index
 cannot remove a verified run. Run only one writer per staging directory.
+
+### Compare the PR head with the verified commit
+
+Set `"checkPullHeads": true` alongside `binding` in the host index.
+The account running the feed needs the GitHub CLI (`gh`) signed in to
+`github.com` with read access to Vision Pilot Services. Keep that access
+on the host. The Paperclip container and browser receive only the PR
+metadata. Leaving the option off preserves offline operation.
+
+For both indexed and discovered deliveries, the host uses the PR number
+in the verified receipt. It reads the PR from the fixed repository,
+checks its identity and target branch, and compares the full HEAD SHA
+with the tested commit. This supersedes any static PR observation.
+All five tabs share the result and UTC check time.
+
+- **HEAD matches verified commit** means the two revisions matched at
+  the displayed time. The check does not establish installation status.
+- **HEAD differs from verified commit** links to the new revision. The
+  original QA and review apply only to the tested commit.
+- **HEAD check unavailable** means the lookup failed or returned an
+  unexpected identity or target. A previous comparison is historical.
+  The original evidence and updates for other tasks remain available.
+
+The host rechecks open PRs on the first scan after one minute, closed
+PRs after 30 minutes and failed lookups after five minutes. It shares
+one lookup per PR across records and caches it in the private feed.
+Each scan handles up to six due PRs, two at a time. Remaining PRs wait
+for a later scan. New deliveries need no per-task configuration.
+
+### Run the feed
 
 ```sh
 node tools/paperclip-specification/sync-deliveries.mjs \

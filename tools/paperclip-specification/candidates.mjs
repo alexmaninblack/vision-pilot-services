@@ -37,6 +37,18 @@ export function bindCandidate(card, bytes, draft, observation) {
   checkTrace(trace, result.related, draft);
   assert(card.steps.length && card.steps.every((pair) => pair.length === 2 && pair.every(Boolean)));
   assert(card.requirement.rules.length && card.design.length && card.scope && card.useCase && card.setup);
+  return {
+    id: [issue, revision, result.qa.run].join("@"), card, result,
+    ...pullStatus(result, observation),
+  };
+}
+
+export function displayTime(timestamp) {
+  return new Date(timestamp).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+}
+
+// Keep archived snapshots and live checks on the same identity and comparison rules.
+export function pullStatus(result, observation, live = false) {
   const pull = repository + "/pull/" + result.pr;
   let state = "Draft at verification · current head unknown";
   let changed = false;
@@ -46,13 +58,14 @@ export function bindCandidate(card, bytes, draft, observation) {
     assert.match(head, /^[a-f0-9]{40}$/);
     assert(["open", "closed"].includes(status) && typeof draft === "boolean" &&
       typeof merged === "boolean" && (!merged || status === "closed") && Number.isFinite(Date.parse(observedAt)));
-    changed = head !== revision;
+    changed = head !== result.head;
     const label = merged ? "Merged" : status === "closed" ? "Closed without merge" : draft ? "Draft" : "Open";
-    state = label + " at " + observedAt;
+    const comparison = changed ? "HEAD differs from verified commit" : "HEAD matches verified commit";
+    state = live ? label + " · " + comparison + " · checked " + displayTime(observedAt) :
+      label + " at " + observedAt;
   }
   return {
-    id: [issue, revision, result.qa.run].join("@"), card, result, pull, state, changed, repository,
-    observedHead: observation?.head,
+    pull, state, changed, repository, observedHead: observation?.head,
   };
 }
 

@@ -12,6 +12,7 @@ import { bindCandidate, loadCandidates, repository } from "./candidates.mjs";
 import { addCandidates } from "./records.js";
 import { fromDelivery, proposal } from "./delivery.mjs";
 import { draftId, withUpdates } from "./feed.mjs";
+import { refreshPullHeads } from "./pull-heads.mjs";
 
 const read = async (path) => JSON.parse(await readFile(new URL("../../specification/" + path, import.meta.url)));
 const draft = await read("component-requirements-draft.json");
@@ -187,6 +188,103 @@ test("unknown PR head never implies a live pass", () => {
   const record = bindCandidate(card, bytes, draft);
   assert.match(record.state, /unknown/);
   assert.equal(record.observedHead, undefined);
+});
+
+const now = Date.parse("2026-12-25T15:00:00Z");
+function pull(number = 18, head = source.revision) {
+  return {
+    number, html_url: repository + "/pull/" + number, head: { sha: head },
+    base: { ref: "main", repo: { full_name: repository.slice("https://github.com/".length) } },
+    draft: true, merged: false, state: "open", body: "private thread",
+  };
+}
+function completed(pr = 18, revision = source.revision) {
+  const { card, bytes } = fixture({ pr, head: revision });
+  return bindCandidate({ ...card, revision }, bytes, draft);
+}
+
+test("open PRs refresh once per minute even across new host processes and changed heads", async () => {
+  const record = completed();
+  const original = structuredClone(record);
+  const requests = [];
+  const get = (number) => {
+    requests.push(number);
+    return pull(number, requests.length === 1 ? source.revision : "f".repeat(40));
+  };
+  await refreshPullHeads([record], [], get, now);
+  assert.match(record.state, /Draft · HEAD matches verified commit · checked 2026-12-25 15:00:00 UTC/);
+  assert.equal(record.observedHead, record.result.head);
+  assert(!JSON.stringify(record).includes("private thread"));
+  const saved = JSON.parse(JSON.stringify(record));
+  const next = completed();
+  await refreshPullHeads([next], [saved], get, now + 59_999);
+  assert.deepEqual(next, record);
+  await refreshPullHeads([next], [saved], get, now + 60_000);
+  assert.deepEqual(requests, [18, 18]);
+  assert.equal(next.changed, true);
+  assert.match(next.state, /HEAD differs/);
+  assert.equal(next.observedHead, "f".repeat(40));
+  assert.equal(next.id, original.id);
+  assert.deepEqual(next.result, original.result);
+  assert.deepEqual(next.card, original.card);
+  assert.equal(withUpdates(snapshot, feed([next])).candidates[0].changed, true);
+});
+
+test("unavailable GitHub retains the historical run and backs off without a false match", async () => {
+  const record = completed();
+  await refreshPullHeads([record], [], pull, now);
+  const failed = completed();
+  let calls = 0;
+  const offline = () => { calls++; throw new Error("private diagnostic"); };
+  await refreshPullHeads([failed], [record], offline, now + 60_000);
+  assert.match(failed.state, /HEAD check unavailable.*last observed HEAD matched/);
+  assert(!JSON.stringify(failed).includes("private diagnostic"));
+  assert.equal(failed.observedHead, undefined);
+  assert.deepEqual(failed.result, record.result);
+  const next = completed();
+  await refreshPullHeads([next], [failed], offline, now + 359_999);
+  assert.equal(calls, 1);
+  await refreshPullHeads([next], [failed], pull, now + 360_000);
+  assert.match(next.state, /HEAD matches/);
+});
+
+test("wrong identity, invalid HEAD or retargeted PR cannot certify the reviewed run", async () => {
+  for (const bad of [pull(19), pull(18, "abcdef"), { ...pull(), html_url: "https://example.org" },
+    { ...pull(), base: { ...pull().base, ref: "release" } },
+    { ...pull(), base: { ...pull().base, repo: { full_name: "other/project" } } },
+    { ...pull(), merged: true }]) {
+    const records = [completed(), completed(19)];
+    await refreshPullHeads(records, [], (n) => n === 18 ? bad : pull(n), now);
+    assert.match(records[0].state, /unavailable/);
+    assert.equal(records[0].observedHead, undefined);
+    assert.match(records[1].state, /HEAD matches/);
+  }
+});
+
+test("one live HEAD is compared separately to each verified revision and never to proposals", async () => {
+  const pending = proposal(draft, request());
+  const records = [completed(), completed(18, "f".repeat(40)), pending];
+  const calls = [];
+  await refreshPullHeads(records, [], (n) => { calls.push(n); return pull(n); }, now);
+  assert.deepEqual(calls, [18]);
+  assert.equal(records[0].changed, false);
+  assert.equal(records[1].changed, true);
+  assert.deepEqual(pending, proposal(draft, request()));
+});
+
+test("overflow waits for the next scan and closed PRs refresh less often", async () => {
+  const rows = Array.from({ length: 7 }, (_, index) => completed(11 + index));
+  const calls = [];
+  const get = (n) => { calls.push(n); return { ...pull(n), state: "closed", merged: true }; };
+  await refreshPullHeads(rows, [], get, now);
+  assert.equal(calls.length, 6);
+  assert.match(rows[6].state, /pending/);
+  const next = structuredClone(rows);
+  await refreshPullHeads(next, rows, get, now + 60_000);
+  assert.equal(calls.length, 7);
+  assert(next.every((row) => row.state.startsWith("Merged")));
+  await refreshPullHeads(rows, next, get, now + 30 * 60_000);
+  assert.equal(calls.length, 13);
 });
 
 test("a changed head retains the old identity and evidence", () => {

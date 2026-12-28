@@ -6,8 +6,10 @@ import { MarkdownBlock, useHostLocation, useHostNavigation } from "@paperclipai/
 import manifest from "./manifest.js";
 import { CandidateCard } from "./candidate.jsx";
 import { addCandidates } from "./records.js";
+import { historyLinks } from "./history.mjs";
 
 const tabPrefix = `plugin:${manifest.id}:`;
+const runKey = (receipt) => `${receipt.verificationId}@${receipt.completedAt}`;
 
 export function TraceTab({ context }) {
   const { companyId, entityId } = context;
@@ -30,7 +32,10 @@ function AssessmentTrace({ companyId, projectId }) {
         const response = await fetch(path, { signal: controller.signal, cache: "no-store" });
         if (!response.ok && response.status !== 404) throw new Error("Specification request failed");
         const data = response.status === 404 ? null : await response.json();
-        if (!controller.signal.aborted) setResult({ data });
+        const history = data?.history
+          ? await historyLinks(data.history, companyId, projectId, data.draft.source, controller.signal)
+          : {};
+        if (!controller.signal.aborted) setResult({ data, history });
       } catch {
         if (!controller.signal.aborted) setResult({ error: true });
       } finally {
@@ -61,16 +66,28 @@ function AssessmentTrace({ companyId, projectId }) {
     tab: `${tabPrefix}${tab}`,
     record: id,
   })}`);
-  const demoStand = navigation.linkProps(`/issues/${draft.source.issue}#document-demo-stand-integration`);
-  const baselineReview = navigation.linkProps(`/issues/${draft.source.issue}#document-baseline-review`);
+  const original = (key) => result.history[key] ? navigation.linkProps(result.history[key]) : null;
+  const baselineReview = original("baseline-review");
+  const demoStand = original("demo-stand-integration");
+  const { receipt } = result.data;
 
   return (
     <div className="space-y-4 max-w-5xl" aria-label={`${slot.displayName} · Vision Pilot`}>
       <header className="space-y-1">
         <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
           <p>{draft.title} · Baseline {draft.baseline}</p>
-          <a {...baselineReview} className="underline">Baseline review history</a>
+          {baselineReview && <a {...baselineReview} className="underline">Baseline review history</a>}
         </div>
+        {!baselineReview && <details className="text-sm">
+          <summary className="cursor-pointer">Baseline review history</summary>
+          <p>Baseline {draft.baseline} · {draft.reviewStatus}. The source company's Board decision is
+            unavailable here. Importing the specification grants no approval.</p>
+          <p>The recorded {receipt.verificationId} run covers Assessment recovery only.{" "}
+            <a {...linkProps("test-results", runKey(receipt))} className="underline">
+              View the recorded Assessment result
+            </a>
+          </p>
+        </details>}
         <h2 className="text-xl font-semibold">{slot.displayName}</h2>
         <Scope tab={slot.id} draft={draft} demoStand={demoStand} />
         {result.data.candidates?.length > 0 && <p className="text-sm text-muted-foreground">
@@ -106,14 +123,24 @@ function AssessmentTrace({ companyId, projectId }) {
 
 function Scope({ tab, draft, demoStand }) {
   const { scope } = draft;
+  const integration = demoStand
+    ? <a {...demoStand} className="underline">Demo stand integration</a>
+    : <details className="text-sm">
+        <summary className="cursor-pointer">Demo stand integration</summary>
+        <p>Vision Pilot consumes front-camera video and vehicle context. Perception and Assessment
+          supply results for the demo system. The demo stand owns the annotated video,
+          display and recovery on Pi Cluster and M4 Driving Control.</p>
+        <p>The source company's integration record is unavailable here.
+          Offline checks do not establish hardware behavior.</p>
+      </details>;
   switch (tab) {
     case "specification":
-      return <p className="text-sm text-muted-foreground">{scope.useCases} <a {...demoStand} className="underline">Demo stand integration</a></p>;
+      return <><p className="text-sm text-muted-foreground">{scope.useCases}</p>{integration}</>;
     case "requirements":
       return <details className="text-sm"><summary className="cursor-pointer">Availability boundary</summary><p>{scope.requirements}</p></details>;
     case "design":
       return <details className="text-sm"><summary className="cursor-pointer">Component versions and exchange boundary</summary>
-        <p>{scope.design}</p><p>{scope.exchange} <a {...demoStand} className="underline">Demo stand integration</a></p>
+        <p>{scope.design}</p><p>{scope.exchange}</p>{integration}
         <SourceLinks links={scope.designLinks} />
       </details>;
     case "test-cases":
@@ -156,7 +183,7 @@ export function componentRecords({ draft, verification, cardText, receipt, testS
   const toRequirements = (filter) => requirements.filter(filter).map(({ id }) => link("requirements", id));
   const checksFor = (test) => test.id === receipt.verificationId;
   const outcome = receipt.passed ? "Passed" : "Failed";
-  const runId = `${receipt.verificationId}@${receipt.completedAt}`;
+  const runId = runKey(receipt);
   const records = {
     specification: useCases.map(({ id, title, description, component, consumer }) => ({
       id, title, label: `${id} · ${component}`,

@@ -32,10 +32,23 @@ The build binds the data to one Paperclip company and project. The installed
 Paperclip release authorizes plugin routes at company level, so the pilot also
 requires the signed-in user to be the selected project's decision owner.
 
-**Baseline review history** opens the review scope in SDV-2 from any of the
-five tabs. The review links to the original Board decision and its exact
-revision, and to the demo-stand integration and evidence. Hiding SDV-2 from
-Tasks preserves those direct links. The component specification stays Draft.
+**Baseline review history** on all five tabs explains the scope of the
+import and opens the retained VP-TC-07 result. **Demo stand integration**
+in Use Cases and Design explains the system boundary. The specification
+stays Draft. A new company receives no Board decision or hardware evidence.
+Issue numbers such as SDV-2 are local to a company and can be reused.
+
+Leave `SDV_VISION_HISTORY` unset for a recovery installation. Only the
+original operator can opt into direct document links at build time by
+supplying a private JSON object with `companyId`, `projectId` and `issueId`
+UUIDs. Keep these values outside Git. The viewer checks the signed-in
+user's access, the original task, all five source revisions and each
+target document before offering a link. Missing or stale records retain
+the portable explanation. No lookup uses the issue number.
+
+The recovery installer sets `SDV_VISION_SOURCE_CHECKOUT` to the clean
+checkout that produced the receipt. The viewer has a separate Git tree
+pin. Normal builds use the checkout containing this tool.
 
 ## Inspect a proposed change
 

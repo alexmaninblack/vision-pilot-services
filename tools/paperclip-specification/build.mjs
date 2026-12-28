@@ -7,6 +7,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCandidates } from "./candidates.mjs";
+import { sourceIssue } from "./history.mjs";
 
 const plugin = fileURLToPath(new URL(".", import.meta.url));
 const [receiptPath, outputPath, companyId, projectId, ...candidatePaths] = process.argv.slice(2);
@@ -14,7 +15,8 @@ if (!receiptPath || !outputPath || !companyId || !projectId) {
   throw new Error("Usage: node build.mjs RECEIPT OUTPUT COMPANY_ID PROJECT_ID [CANDIDATE_RECEIPT ...]");
 }
 
-const root = resolve(plugin, "../..");
+// Recovery may install a newer viewer while keeping the clean, tested source tree.
+const root = resolve(process.env.SDV_VISION_SOURCE_CHECKOUT || resolve(plugin, "../.."));
 const git = (...args) => execFileSync("git", ["-c", `safe.directory=${root}`, "-C", root, ...args], { encoding: "utf8" }).trim();
 const specBytes = await readFile(join(root, "specification/assessment-recovery.json"));
 const spec = JSON.parse(specBytes);
@@ -82,6 +84,9 @@ const cardText = Object.fromEntries(await Promise.all(cardFiles.map(async ([id, 
 })));
 
 const candidates = await loadCandidates(candidatePaths, draft);
+const original = process.env.SDV_VISION_HISTORY;
+const issueId = original && sourceIssue(JSON.parse(original), companyId, projectId);
+if (original && !issueId) throw new Error("History belongs to a different project or company.");
 
 // Build with the SDK and bundler inside the pinned Paperclip image.
 const { build } = await import("/app/node_modules/esbuild/lib/main.js");
@@ -92,6 +97,7 @@ await copyFile(join(plugin, "manifest.js"), join(dist, "manifest.js"));
 await writeFile(join(dist, "snapshot.json"), JSON.stringify({
   binding: { companyId, projectId },
   document: { draft, verification: spec.verification, cardText, candidates,
+    ...(issueId ? { history: { companyId, projectId, issueId } } : {}),
     receipt, testSource: `class AssessmentRecoveryTests${testSource.trimEnd()}` },
 }, null, 2));
 

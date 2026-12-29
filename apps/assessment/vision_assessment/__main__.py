@@ -13,11 +13,26 @@ from .core import Assessment
 from .native import Native
 
 
+class _AssessmentContextClient(Client):
+    def __init__(self, core):
+        super().__init__('context-read')
+        self._core = core
+
+    def _validate_context_payload(self, message):
+        try:
+            super()._validate_context_payload(message)
+        except p.Invalid:
+            self._core._reset_tracking_for_recovery()
+            raise
+
+
 def main():
     p.require(sys.platform=='linux' and os.uname().machine=='aarch64' and os.getuid()>0,'NATIVE_NONROOT_LINUX_ARM64_REQUIRED')
     root=Path('/app');manifest=json.loads((root/'service-manifest.json').read_bytes());version=p.version(manifest['version'])
     algorithm=Native(root);core=Assessment(algorithm,service_version=version)
-    reader=Client('perception-read');context_reader=Client('context-read');publisher=Client('assessment-publish')
+    reader = Client('perception-read')
+    context_reader = _AssessmentContextClient(core)
+    publisher = Client('assessment-publish')
     stop=threading.Event();last=None;failure=None
     for name in (signal.SIGTERM,signal.SIGINT):signal.signal(name,lambda *_:stop.set())
     try:

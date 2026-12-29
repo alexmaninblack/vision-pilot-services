@@ -18,6 +18,9 @@ class Client:
     def __init__(self,role):
         p.require(role in ROLES,'RESOURCE_ROLE_INVALID');self.role=role;self.path=ROOT/role/'exchange.sock';self.epoch=None
 
+    def _validate_context_payload(self, message):
+        p.validate(message)
+
     def request(self,operation,*,value=None,after=None,binding=None,frame=None,frames=None):
         p.require(operation in ROLES[self.role],'RESOURCE_OPERATION_DENIED')
         request=dict(schemaVersion=1,operation=operation)
@@ -46,8 +49,18 @@ class Client:
             if response.get('state') in ('RESULT','CONTEXT','CALIBRATION'):
                 p.require((operation,response['state']) in (('latest','RESULT'),('context','CONTEXT'),('status','CALIBRATION')),'EXCHANGE_STATE_INVALID')
                 p.require(response['state']!='CALIBRATION' or capture_status,'EXCHANGE_STATE_INVALID')
-                message=ipc.receive(connection,deadline,p.MAX_RESULT if operation=='latest' else p.MAX_REQUEST);p.validate(message)
-                p.require(message['kind']=={'latest':'perception','context':'context','status':'calibration'}[operation],'EXCHANGE_KIND_INVALID');return message
+                maximum = p.MAX_RESULT if operation == 'latest' else p.MAX_REQUEST
+                message = ipc.receive(connection, deadline, maximum)
+                if (
+                    self.role == 'context-read' and response['state'] == 'CONTEXT'
+                    and isinstance(message, dict) and message.get('kind') == 'context'
+                ):
+                    self._validate_context_payload(message)
+                else:
+                    p.validate(message)
+                expected_kind = {'latest': 'perception', 'context': 'context', 'status': 'calibration'}[operation]
+                p.require(message['kind'] == expected_kind, 'EXCHANGE_KIND_INVALID')
+                return message
             p.require(response['state'] in {'status':('STATUS',),'publish':('ACCEPTED',),'latest':('UNCHANGED','UNAVAILABLE'),'context':('UNAVAILABLE',)}[operation],'EXCHANGE_STATE_INVALID')
             return response
 

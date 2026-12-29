@@ -10,13 +10,25 @@ SPDX-License-Identifier: Apache-2.0
 | VP-UC-03 | VP-RQ-07 | assessment-recovery | VP-TC-07 |
 | VP-UC-02 | VP-RQ-03 | assessment-interfaces | VP-TC-03 |
 
-In `apps/assessment/vision_assessment/core.py`, catch `Invalid` at the
-supplied-context validation call in `Assessment.process`. Reset the injected
-tracking algorithm, set recovery pending and re-raise the same exception.
-The validation failure precedes fusion and the assessment return. The existing
-recovery branch consumes the flag on the first fresh valid matching capture.
-The wire format, temporal admission, timing and output ordering retain their
-existing behavior.
+This correction targets Assessment PR #8 source
+`104ed6c47a54da41868187d2583b25e989908cfd` and requirements draft `04ac04bd7b42`.
+The pinned core already resets tracking when its direct context validation
+fails. The service client validates the reply before the core receives it.
+
+The client in `common/vision_common/client.py` selects a private validation
+method after checking the `CONTEXT` envelope on `context-read`, decoding its
+payload and identifying its `context` kind. The Assessment specialization in
+`apps/assessment/vision_assessment/__main__.py` uses the ordinary strict
+validator. If it raises `Invalid`, Assessment resets native tracking through
+the same recovery method used by `Assessment.process` and re-raises the original
+exception. The existing service handler logs the failure. The rejected capture
+reaches neither fusion nor publication.
+
+Within a continuing stream, the first fresh valid match publishes
+`WARMING / INPUT_RECOVERED` with invalid path, lead and plan. The next valid
+match can publish `AVAILABLE` for its own capture. Temporal admission and
+discontinuity rules retain their precedence. Transport, framing, status,
+envelope, kind, role and publication failures retain their existing handling.
 
 The offline regression module
 `tests/test_reset_assessment_after_malformed_frame_context.py` exercises the
@@ -36,7 +48,14 @@ tests can observe tracking reset and fusion calls.
    `CONTEXT_CAPTURE_MISMATCH` without an assessment. Verify each branch resets,
    skips fusion and follows the same two-capture recovery.
 
-The checks cover the Python Assessment boundary and its calls to the injected
-algorithm. Native fusion internals, transport and device behavior are outside
-the offline evidence. Delivery requires separate offline QA, independent
-review and owner authorization under the exact-candidate gate.
+The service regression in `tests/test_assessment_context_boundary.py` runs the
+real loop, Python client and framing in memory with synthetic messages and
+mocked native fusion. It checks bad and missing digests, unknown fields,
+consecutive rejections, original exception identity, diagnostics, publication,
+fusion calls and two-capture recovery. Controls cover valid traffic and time
+gaps, explicit unavailability, mismatched capture identity and excluded
+failures, including replies with the same diagnostic codes.
+
+Execution evidence is offline and field reachability remains unverified.
+Independent QA and review must reference the same resulting candidate.
+Formal acceptance remains with the named decision owner.

@@ -18,6 +18,10 @@ class Assessment:
         p.version(service_version)
         self.algorithm=algorithm;self.temporal=Temporal();self.epoch=epoch or str(uuid4());self.sequence=0;self.clock=clock;self.recovering=False;self.version=service_version
 
+    def _reset_tracking_for_recovery(self):
+        self.algorithm.reset()
+        self.recovering = True
+
     def process(self,raw,context):
         p.perception(raw);began=self.clock();current=raw['frames'][-1];binding=raw['binding'];source=raw['producer']
         try:temporal=self.temporal.admit(raw)
@@ -35,8 +39,7 @@ class Assessment:
                 try:
                     p.context(context)
                 except p.Invalid:
-                    self.algorithm.reset()
-                    self.recovering = True
+                    self._reset_tracking_for_recovery()
                     raise
                 matched=context['binding']==binding and context['frame']==current
                 if not matched:self.algorithm.reset();self.recovering=True;raise p.Invalid('CONTEXT_CAPTURE_MISMATCH')
